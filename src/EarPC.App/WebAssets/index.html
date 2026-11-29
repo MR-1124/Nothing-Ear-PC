@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en" translate="no">
+<head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nothing Ear (PC)</title>
+    <link rel="icon" href="./icons/16x16.png" />
+    <link href="./global.css" rel="stylesheet" />
+    <link href="./desktop-theme.css" rel="stylesheet" />
+    <script src="./desktop-shell.js"></script>
+    <script src="./js/nothing_connected.js"></script>
+    <script src="./js/control.js"></script>
+    <style>
+        .hub-shell {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 24px 28px 18px;
+            max-width: 1180px;
+            margin: 0 auto;
+            gap: 18px;
+            font-family: NothingNormal2, "Segoe UI", sans-serif;
+        }
+
+        #announcement-banner {
+            display: none;
+            align-items: center;
+            gap: 12px;
+            align-self: center;
+            background: rgba(215, 25, 33, 0.14);
+            border: 1px solid rgba(215, 25, 33, 0.45);
+            color: #fca5a5;
+            padding: 8px 16px;
+            border-radius: 9999px;
+            font-size: 12.5px;
+        }
+
+        #announcement-date {
+            font-family: Consolas, monospace;
+            font-weight: 700;
+            color: #ffffff;
+            background: #d71921;
+            padding: 2px 8px;
+            border-radius: 9999px;
+            font-size: 11px;
+        }
+
+        .hub-grid {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 360px 1fr;
+            gap: 20px;
+            min-height: 0;
+        }
+
+        @media (max-width: 860px) {
+            .hub-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .glass-card {
+            background: rgba(24, 24, 27, 0.88);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 20px;
+            backdrop-filter: blur(16px);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+        }
+
+        .connect-panel {
+            padding: 28px 24px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 22px;
+        }
+
+        .brand-lockup {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .logo-ring {
+            width: 108px;
+            height: 108px;
+            border-radius: 9999px;
+            border: 1px dashed rgba(255, 255, 255, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 16px;
+            position: relative;
+            background: radial-gradient(circle, rgba(255, 255, 255, 0.04), transparent 70%);
+        }
+
+        .logo-ring img {
+            width: 72px;
+            height: 72px;
+            object-fit: contain;
+        }
+
+        .brand-title {
+            font-family: "Ndot-55", NothingNormal2, sans-serif;
+            font-size: 2rem;
+            letter-spacing: 0.04em;
+            color: #ffffff;
+            line-height: 1.1;
+        }
+
+        .brand-subtitle {
+            margin-top: 8px;
+            font-size: 13px;
+            color: #a1a1aa;
+            line-height: 1.5;
+        }
+
+        .status-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            font-size: 11.5px;
+            color: #d4d4d8;
+            margin-top: 14px;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 9999px;
+            background: #22c55e;
+            box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+        }
+
+        .status-dot.pending {
+            background: #f59e0b;
+            box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+        }
+
+        .actions-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        #scan_button {
+            width: 100%;
+        }
+
+        #scan_button-c {
+            width: 100%;
+            padding: 13px 20px;
+            border-radius: 9999px;
+            background: #ffffff;
+            color: #09090b;
+            font-weight: 700;
+            font-size: 14px;
+            text-align: center;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: transform 0.15s ease, background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        #scan_button-c:hover {
+            transform: translateY(-1px);
+            background: #d71921;
+            color: #ffffff;
+            box-shadow: 0 8px 24px rgba(215, 25, 33, 0.35);
+        }
+
+        #scan_button-c.is-disabled {
+            background: #27272a;
+            color: #a1a1aa;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        .secondary-btn {
+            width: 100%;
+            padding: 10px 16px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: #e4e4e7;
+            font-size: 12.5px;
+            cursor: pointer;
+            text-align: center;
+            transition: background-color 0.2s ease, border-color 0.2s ease;
+        }
+
+        .secondary-btn:hover {
+            background: rgba(255, 255, 255, 0.09);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .steps-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            padding-top: 14px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .step-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            font-size: 12px;
+            color: #a1a1aa;
+            line-height: 1.45;
+        }
+
+        .step-num {
+            flex-shrink: 0;
+            width: 20px;
+            height: 20px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.07);
+            color: #ffffff;
+            font-family: Consolas, monospace;
+            font-size: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .catalog-panel {
+            padding: 22px 22px 18px;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+
+        .catalog-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .catalog-title {
+            font-family: "Ndot-55", NothingNormal2, sans-serif;
+            font-size: 1.15rem;
+            letter-spacing: 0.05em;
+            color: #ffffff;
+        }
+
+        .catalog-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .filter-pill {
+            padding: 5px 12px;
+            border-radius: 9999px;
+            font-size: 11.5px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            color: #a1a1aa;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .filter-pill.active {
+            background: #ffffff;
+            color: #09090b;
+            border-color: #ffffff;
+            font-weight: 700;
+        }
+
+        .search-input {
+            background: rgba(9, 9, 11, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 9999px;
+            padding: 6px 14px;
+            color: #f4f4f5;
+            font-size: 12px;
+            width: 170px;
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+
+        .search-input:focus {
+            border-color: #d71921;
+        }
+
+        .devices-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 10px;
+            overflow-y: auto;
+            padding-right: 4px;
+            max-height: 500px;
+        }
+
+        .device-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 14px;
+            padding: 12px 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            gap: 8px;
+            transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+        }
+
+        .device-card:hover {
+            background: rgba(255, 255, 255, 0.06);
+            border-color: rgba(255, 255, 255, 0.16);
+            transform: translateY(-2px);
+        }
+
+        .device-card img {
+            width: 64px;
+            height: 64px;
+            object-fit: contain;
+        }
+
+        .device-name {
+            font-size: 12px;
+            color: #f4f4f5;
+            font-weight: 600;
+            line-height: 1.25;
+        }
+
+        .device-tag {
+            font-size: 10px;
+            color: #a1a1aa;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+        }
+
+        .hub-footer {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 11.5px;
+            color: #71717a;
+            padding: 4px 4px 0;
+        }
+
+        .footer-links {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .footer-links a {
+            color: #a1a1aa;
+            text-decoration: none;
+            transition: color 0.15s ease;
+        }
+
+        .footer-links a:hover {
+            color: #ffffff;
+        }
+    </style>
+</head>
+<body>
+    <main class="hub-shell">
+        <div id="announcement-banner">
+            <span id="announcement-date">2026-10-07</span>
+            <span id="announcement-content">Nothing Headphone (1) Pro is now supported</span>
+        </div>
+
+        <section class="hub-grid">
+            <!-- Left: Connection Hub -->
+            <div class="glass-card connect-panel">
+                <div class="brand-lockup">
+                    <div class="logo-ring">
+                        <img src="./icons/256x256.png" alt="ear (pc) logo" />
+                    </div>
+                    <div class="brand-title">ear (pc)</div>
+                    <p class="brand-subtitle">
+                        Native Windows control companion for Nothing &amp; CMF audio devices, powered by ear-web.
+                    </p>
+                    <div class="status-chip" id="bridge-status-chip">
+                        <span class="status-dot" id="bridge-status-dot"></span>
+                        <span id="bridge-status-text">Checking Bluetooth bridge...</span>
+                    </div>
+                </div>
+
+                <div class="actions-stack">
+                    <div id="scan_button" onclick="handleConnectClick()">
+                        <div id="scan_button-c">Connect Device</div>
+                    </div>
+                    <button type="button" class="secondary-btn" onclick="openWindowsBluetooth()">
+                        Open Windows Bluetooth Settings
+                    </button>
+                </div>
+
+                <div class="steps-list">
+                    <div class="step-item">
+                        <span class="step-num">1</span>
+                        <span>Pair your Nothing or CMF audio device in Windows Bluetooth Settings.</span>
+                    </div>
+                    <div class="step-item">
+                        <span class="step-num">2</span>
+                        <span>Keep earbuds out of the case or headphones powered on and connected.</span>
+                    </div>
+                    <div class="step-item">
+                        <span class="step-num">3</span>
+                        <span>Click <strong>Connect Device</strong> to detect your model and load controls.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right: Supported Hardware Explorer -->
+            <div class="glass-card catalog-panel">
+                <div class="catalog-header">
+                    <div class="catalog-title">SUPPORTED HARDWARE (<span id="device-count">20</span>)</div>
+                    <div class="catalog-controls">
+                        <button type="button" class="filter-pill active" data-brand="all">All</button>
+                        <button type="button" class="filter-pill" data-brand="nothing">Nothing</button>
+                        <button type="button" class="filter-pill" data-brand="cmf">CMF</button>
+                        <input id="device-search" class="search-input" type="search" placeholder="Search model..." />
+                    </div>
+                </div>
+
+                <div id="devices-grid" class="devices-grid"></div>
+            </div>
+        </section>
+
+        <footer class="hub-footer">
+            <span>Unofficial companion app · Not affiliated with Nothing Technology Limited.</span>
+            <div class="footer-links">
+                <a href="https://github.com/MR-1124/Nothing-Ear-PC/issues" target="_blank" rel="noopener noreferrer">Report Issue</a>
+                <a href="https://buymeacoffee.com/mr1124" target="_blank" rel="noopener noreferrer">Support</a>
+            </div>
+        </footer>
+    </main>
+
+    <script>
+        const SUPPORTED_DEVICES = [
+            { name: "Nothing ear (1)", brand: "nothing", img: "./assets/b181_white_duo.webp" },
+            { name: "Nothing ear (stick)", brand: "nothing", img: "./assets/b157_white_duo.webp" },
+            { name: "Nothing ear (2)", brand: "nothing", img: "./assets/b155_black_duo.webp" },
+            { name: "Nothing Ear", brand: "nothing", img: "./assets/b171_black_duo.webp" },
+            { name: "Nothing Ear (a)", brand: "nothing", img: "./assets/b162_yellow_duo.webp" },
+            { name: "Nothing Ear (open)", brand: "nothing", img: "./assets/b174_white_duo.webp" },
+            { name: "Nothing Ear (3)", brand: "nothing", img: "./assets/b173_black_duo.webp" },
+            { name: "Nothing Ear (3a)", brand: "nothing", img: "./assets/b190_white_duo.webp" },
+            { name: "Nothing Headphone (1)", brand: "nothing", img: "./assets/b170_grey_duo.webp" },
+            { name: "Nothing Headphone (a)", brand: "nothing", img: "./assets/b186_black_duo.webp" },
+            { name: "Nothing Headphone (1) Pro", brand: "nothing", img: "./assets/b192_black_duo.webp" },
+            { name: "CMF Buds Pro", brand: "cmf", img: "./assets/b163_orange_duo.webp" },
+            { name: "CMF Buds", brand: "cmf", img: "./assets/b168_orange_duo.webp" },
+            { name: "CMF Neckband Pro", brand: "cmf", img: "./assets/b164_orange_duo.webp" },
+            { name: "CMF Buds Pro 2", brand: "cmf", img: "./assets/b172_orange_duo.webp" },
+            { name: "CMF Buds 2", brand: "cmf", img: "./assets/b179_green_duo.webp" },
+            { name: "CMF Buds 2 Plus", brand: "cmf", img: "./assets/b184_blue_duo.webp" },
+            { name: "CMF Buds 2a", brand: "cmf", img: "./assets/b185_black_duo.webp" },
+            { name: "CMF Headphone Pro", brand: "cmf", img: "./assets/b175_green_duo.webp" },
+            { name: "CMF Clip Pro", brand: "cmf", img: "./assets/b189_blue_duo.webp" }
+        ];
+
+        let activeBrand = "all";
+        let searchQuery = "";
+
+        function renderDevices() {
+            const grid = document.getElementById("devices-grid");
+            const countEl = document.getElementById("device-count");
+            const filtered = SUPPORTED_DEVICES.filter(item => {
+                const matchesBrand = activeBrand === "all" || item.brand === activeBrand;
+                const matchesSearch = !searchQuery || item.name.toLowerCase().includes(searchQuery);
+                return matchesBrand && matchesSearch;
+            });
+
+            countEl.textContent = String(filtered.length);
+            grid.innerHTML = filtered.map(item => `
+                <div class="device-card" data-device-card>
+                    <img src="${item.img}" alt="${item.name}" loading="lazy" />
+                    <div class="device-name">${item.name}</div>
+                    <div class="device-tag">${item.brand}</div>
+                </div>
+            `).join("");
+        }
+
+        function openWindowsBluetooth() {
+            if (window.earDesktop && typeof window.earDesktop.openBluetoothSettings === "function") {
+                window.earDesktop.openBluetoothSettings();
+            }
+        }
+
+        function handleConnectClick() {
+            if (!navigator.serial) {
+                const textEl = document.getElementById("bridge-status-text");
+                textEl.textContent = "Bluetooth Serial bridge activates in Phase 2";
+                return;
+            }
+            scanNewDevicesFastpair();
+        }
+
+        async function forgetAllDevices() {
+            if (!navigator.serial) {
+                return;
+            }
+            const ports = await navigator.serial.getPorts();
+            for (const port of ports) {
+                if (port.opened) {
+                    await port.close();
+                }
+                await port.forget();
+            }
+        }
+
+        window.addEventListener("DOMContentLoaded", () => {
+            renderDevices();
+
+            document.querySelectorAll(".filter-pill").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    document.querySelectorAll(".filter-pill").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    activeBrand = btn.dataset.brand || "all";
+                    renderDevices();
+                });
+            });
+
+            document.getElementById("device-search").addEventListener("input", (e) => {
+                searchQuery = (e.target.value || "").trim().toLowerCase();
+                renderDevices();
+            });
+        });
+
+        window.onload = function () {
+            const banner = document.getElementById("announcement-banner");
+            const dateBanner = document.getElementById("announcement-date");
+            const bannerDate = new Date(dateBanner.innerHTML);
+            const diffInDays = (new Date() - bannerDate) / (1000 * 60 * 60 * 24);
+            if (diffInDays <= 7) {
+                banner.style.display = "inline-flex";
+            }
+
+            const dot = document.getElementById("bridge-status-dot");
+            const text = document.getElementById("bridge-status-text");
+            const btn = document.getElementById("scan_button-c");
+
+            if (navigator.serial) {
+                forgetAllDevices();
+                dot.classList.remove("pending");
+                text.textContent = "Bluetooth Serial Bridge Ready";
+            } else {
+                dot.classList.add("pending");
+                text.textContent = "Desktop Shell Ready · Bluetooth Bridge in Phase 2";
+                btn.textContent = "Connect Device (Phase 2)";
+                btn.classList.add("is-disabled");
+            }
+        };
+    </script>
+</body>
+</html>

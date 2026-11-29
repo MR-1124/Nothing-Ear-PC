@@ -1,0 +1,27 @@
+# Build & IDE outputs
+bin/
+obj/
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+*.pdb
+*.log
+TestResults/
+
+# Runtime & release artifacts
+data/
+dist/
+*.exe
+*.msi
+*.zip
+*.wixpdb
+
+# Node (if rebuilding ear-web CSS)
+node_modules/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini

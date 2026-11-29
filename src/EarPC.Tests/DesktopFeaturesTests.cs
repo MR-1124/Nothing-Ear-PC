@@ -1,0 +1,166 @@
+using System.Collections.Concurrent;
+using System.IO;
+using System.Text.Json;
+using EarPC.Bluetooth;
+using Xunit;
+
+namespace EarPC.Tests;
+
+public sealed class DesktopFeaturesTests
+{
+    [Fact]
+    public void AppSettingsStore_RoundTripsInPortableDirectory()
+    {
+        string tempBase = Path.Combine(Path.GetTempPath(), $"earpc-settings-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempBase);
+
+        try
+        {
+            var env = AppEnvironment.Resolve(["--portable"], tempBase);
+            var settings = new AppSettings
+            {
+                CloseToTray = false,
+                MinimizeToTray = true,
+                LastDeviceName = "Nothing Ear",
+                LastDeviceAddress = "AA:BB:CC:11:22:33"
+            };
+
+            AppSettingsStore.Save(env, settings);
+            AppSettings loaded = AppSettingsStore.Load(env);
+
+            Assert.False(loaded.CloseToTray);
+            Assert.True(loaded.MinimizeToTray);
+            Assert.Equal("Nothing Ear", loaded.LastDeviceName);
+            Assert.Equal("AA:BB:CC:11:22:33", loaded.LastDeviceAddress);
+            Assert.True(File.Exists(Path.Combine(tempBase, "data", "settings.json")));
+        }
+        finally
+        {
+            Directory.Delete(tempBase, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SingleInstanceManager_BlocksSecondInstanceAndNotifiesPrimary()
+    {
+        string key = $"EarPC_Test_{Guid.NewGuid():N}";
+        using var primary = SingleInstanceManager.Acquire(key);
+        Assert.True(primary.IsPrimary);
+
+        var activated = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        primary.StartListening(() => activated.TrySetResult(true));
+
+        using var secondary = SingleInstanceManager.Acquire(key);
+        Assert.False(secondary.IsPrimary);
+
+        bool notified = await secondary.TryNotifyPrimaryAsync(TimeSpan.FromSeconds(2));
+        Assert.True(notified);
+
+        Task completed = await Task.WhenAny(activated.Task, Task.Delay(TimeSpan.FromSeconds(2)));
+        Assert.Same(activated.Task, completed);
+        Assert.True(await activated.Task);
+    }
+
+    [Fact]
+    public void ProtocolDiagnosticsLog_RespectsCapacityAndFormatsEntries()
+    {
+        var log = new ProtocolDiagnosticsLog(capacity: 10);
+        for (int i = 0; i < 15; i++)
+        {
+            log.Record("TX", "port1", $"frame-{i}");
+        }
+
+        IReadOnlyList<DiagnosticLogEntry> snapshot = log.Snapshot();
+        Assert.Equal(10, snapshot.Count);
+        Assert.Equal("frame-5", snapshot[0].Summary);
+        Assert.Equal("frame-14", snapshot[^1].Summary);
+
+        string formatted = log.FormatAsText();
+        Assert.Contains("TX", formatted, StringComparison.Ordinal);
+        Assert.Contains("frame-14", formatted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SerialBridgeHost_RecordsDiagnosticsAndEmitsClosedOnRemoteDisconnect()
+    {
+        var transport = new MockNothingBluetoothTransport();
+        var picker = new FirstDevicePicker();
+        var messenger = new RecordingMessenger();
+        await using var bridge = new SerialBridgeHost(transport, picker, messenger);
+
+        await bridge.HandleWebMessageAsync(JsonSerializer.Serialize(new
+        {
+            type = "serial:requestPort",
+            reqId = "r1",
+            filterServiceClassIds = new[] { BluetoothProtocolConstants.NothingSppServiceUuid.ToString("D") }
+        }));
+
+        string sppPortId = bridge.AuthorizedPorts.Single().PortId;
+        await bridge.HandleWebMessageAsync(JsonSerializer.Serialize(new { type = "serial:open", reqId = "r2", portId = sppPortId }));
+
+        // Trigger remote disconnect
+        transport.SimulateRemoteDisconnect();
+
+        JsonElement closedEvent = await messenger.WaitForEventAsync("serial:closed", sppPortId);
+        Assert.Equal("serial:closed", closedEvent.GetProperty("type").GetString());
+
+        IReadOnlyList<DiagnosticLogEntry> diag = bridge.Diagnostics.Snapshot();
+        Assert.Contains(diag, d => d.Direction == "AUTH");
+        Assert.Contains(diag, d => d.Direction == "OPEN");
+        Assert.Contains(diag, d => d.Direction == "CLOSE");
+    }
+
+    private sealed class FirstDevicePicker : IDevicePicker
+    {
+        public Task<BluetoothDeviceChoice?> PickDeviceAsync(
+            IReadOnlyList<BluetoothDeviceChoice> availableDevices,
+            Func<Task<IReadOnlyList<BluetoothDeviceChoice>>> refreshAsync,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(availableDevices.FirstOrDefault());
+    }
+
+    private sealed class RecordingMessenger : IWebBridgeMessenger
+    {
+        private readonly ConcurrentQueue<string> _messages = new();
+        private readonly SemaphoreSlim _signal = new(0);
+
+        public void PostJson(string json)
+        {
+            _messages.Enqueue(json);
+            _signal.Release();
+        }
+
+        public async Task<JsonElement> WaitForEventAsync(string eventType, string portId)
+        {
+            DateTime deadline = DateTime.UtcNow.AddSeconds(3);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+
+            while (DateTime.UtcNow < deadline)
+            {
+                foreach (string raw in _messages)
+                {
+                    if (!seen.Add(raw))
+                    {
+                        continue;
+                    }
+                    using JsonDocument doc = JsonDocument.Parse(raw);
+                    JsonElement root = doc.RootElement.Clone();
+                    if (root.TryGetProperty("type", out var t) && t.GetString() == eventType &&
+                        root.TryGetProperty("portId", out var p) && p.GetString() == portId)
+                    {
+                        return root;
+                    }
+                }
+
+                TimeSpan remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    break;
+                }
+                await _signal.WaitAsync(remaining);
+            }
+
+            throw new TimeoutException($"Timed out waiting for '{eventType}' on '{portId}'.");
+        }
+    }
+}

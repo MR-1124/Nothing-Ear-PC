@@ -1,0 +1,12 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <OutputName>NothingEarPC-Setup-win-x64</OutputName>
+    <PublishDir Condition="'$(PublishDir)' == ''">..\..\dist\installer-payload</PublishDir>
+    <DefineConstants>PublishDir=$(PublishDir);IconPath=..\..\ear-web\res\favicon.ico</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>

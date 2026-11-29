@@ -1,0 +1,79 @@
+:root {
+    --ear-bg: #111112;
+    --ear-surface: #18181b;
+    --ear-surface-elevated: #202024;
+    --ear-border: rgba(255, 255, 255, 0.08);
+    --ear-border-strong: rgba(255, 255, 255, 0.16);
+    --ear-accent: #d71921;
+    --ear-accent-soft: rgba(215, 25, 33, 0.16);
+    --ear-text: #f4f4f5;
+    --ear-text-muted: #a1a1aa;
+}
+
+html,
+body {
+    background-color: var(--ear-bg) !important;
+    color: var(--ear-text);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+}
+
+/* Subtle Nothing dot-matrix ambient backdrop across hub & MainControl pages */
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background-image:
+        radial-gradient(circle at 50% 0%, rgba(215, 25, 33, 0.09), transparent 55%),
+        radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+    background-size: 100% 100%, 22px 22px;
+}
+
+body > * {
+    position: relative;
+    z-index: 1;
+}
+
+/* Modernized scrollbar */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.28);
+}
+
+/* Elevate upstream MainControl surfaces without breaking layout geometry */
+#device_loading_overlay {
+    background: var(--ear-bg) !important;
+}
+
+#container_one .bg-\[\#1B1D1F\],
+#container_two .bg-\[\#1B1D1F\] {
+    background-color: rgba(24, 24, 27, 0.92) !important;
+    border: 1px solid var(--ear-border);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    backdrop-filter: blur(12px);
+}
+
+#container_one button,
+#container_two button {
+    transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+#container_one button:active,
+#container_two button:active {
+    transform: scale(0.97);
+}

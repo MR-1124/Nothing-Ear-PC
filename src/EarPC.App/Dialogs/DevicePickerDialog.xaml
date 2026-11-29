@@ -1,0 +1,211 @@
+<Window x:Class="EarPC.App.Dialogs.DevicePickerDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Select Bluetooth Device"
+        Width="440"
+        Height="430"
+        WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        Background="#141416"
+        Foreground="#F4F4F5"
+        ShowInTaskbar="False">
+
+    <Border BorderBrush="#2C2C32" BorderThickness="1" Background="#141416" Padding="20">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Header -->
+            <StackPanel Grid.Row="0" Margin="0,0,0,16">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="8" Height="8" Fill="#D71921" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock Text="SELECT BLUETOOTH DEVICE"
+                               FontFamily="Consolas"
+                               FontWeight="Bold"
+                               FontSize="13"
+                               Foreground="#FFFFFF" />
+                </StackPanel>
+                <TextBlock Text="Choose a paired Nothing or CMF audio device to connect."
+                           FontSize="12"
+                           Foreground="#A1A1AA"
+                           Margin="0,6,0,0" />
+            </StackPanel>
+
+            <!-- Device List / Empty State -->
+            <Grid Grid.Row="1" Margin="0,0,0,16">
+                <ListBox x:Name="DevicesListBox"
+                         Background="#1A1A1E"
+                         BorderBrush="#27272C"
+                         BorderThickness="1"
+                         Padding="6"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         SelectionChanged="DevicesListBox_SelectionChanged"
+                         MouseDoubleClick="DevicesListBox_MouseDoubleClick">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Margin" Value="0,0,0,6" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="ItemBorder"
+                                                Background="#202025"
+                                                BorderBrush="#2C2C33"
+                                                BorderThickness="1"
+                                                CornerRadius="10"
+                                                Padding="12,10">
+                                            <ContentPresenter />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="ItemBorder" Property="Background" Value="#26262D" />
+                                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#3F3F46" />
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="ItemBorder" Property="Background" Value="#291A1C" />
+                                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#D71921" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{Binding DeviceName}"
+                                               FontSize="13.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="#F4F4F5" />
+                                    <TextBlock Text="{Binding BluetoothAddress}"
+                                               FontFamily="Consolas"
+                                               FontSize="11"
+                                               Foreground="#A1A1AA"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                                <Border Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        CornerRadius="99"
+                                        Padding="9,3"
+                                        Background="{Binding StatusBackground}">
+                                    <TextBlock Text="{Binding StatusLabel}"
+                                               FontSize="10"
+                                               FontWeight="Bold"
+                                               Foreground="{Binding StatusForeground}" />
+                                </Border>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <Border x:Name="EmptyStatePanel"
+                        Background="#1A1A1E"
+                        BorderBrush="#27272C"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="20"
+                        Visibility="Collapsed">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                        <TextBlock Text="No compatible devices found"
+                                   FontSize="14"
+                                   FontWeight="SemiBold"
+                                   Foreground="#F4F4F5"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="Pair your Nothing or CMF device in Windows Bluetooth Settings, make sure the earbuds are out of the case, then click Refresh."
+                                   TextWrapping="Wrap"
+                                   TextAlignment="Center"
+                                   FontSize="12"
+                                   Foreground="#A1A1AA"
+                                   Margin="0,8,0,14" />
+                        <Button Style="{StaticResource TitleBarActionButtonStyle}"
+                                Content="Open Windows Bluetooth Settings"
+                                Padding="14,6"
+                                Background="#26262C"
+                                Foreground="#FFFFFF"
+                                HorizontalAlignment="Center"
+                                Click="OpenBluetoothSettings_Click" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Footer Actions -->
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Button x:Name="RefreshButton"
+                        Grid.Column="0"
+                        Style="{StaticResource TitleBarActionButtonStyle}"
+                        Content="Refresh"
+                        Background="#202025"
+                        Padding="14,0"
+                        Height="34"
+                        Click="RefreshButton_Click" />
+
+                <Button Grid.Column="2"
+                        Style="{StaticResource TitleBarActionButtonStyle}"
+                        Content="Cancel"
+                        Background="#202025"
+                        Padding="16,0"
+                        Height="34"
+                        Margin="0,0,8,0"
+                        Click="CancelButton_Click" />
+
+                <Button x:Name="ConnectButton"
+                        Grid.Column="3"
+                        Content="Connect"
+                        Height="34"
+                        Padding="18,0"
+                        IsEnabled="False"
+                        Cursor="Hand"
+                        FontWeight="SemiBold"
+                        Click="ConnectButton_Click">
+                    <Button.Style>
+                        <Style TargetType="Button">
+                            <Setter Property="Background" Value="#FFFFFF" />
+                            <Setter Property="Foreground" Value="#09090B" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd"
+                                                Background="{TemplateBinding Background}"
+                                                CornerRadius="8"
+                                                Padding="{TemplateBinding Padding}">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#D71921" />
+                                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter TargetName="Bd" Property="Background" Value="#27272A" />
+                                                <Setter Property="Foreground" Value="#71717A" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

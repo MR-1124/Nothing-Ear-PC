@@ -1,0 +1,68 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <Package Name="Nothing Ear (PC)"
+           Manufacturer="Radiance Project Community Build"
+           Version="1.0.0.0"
+           UpgradeCode="E9C43D8A-9B11-4E9B-8A12-4A742B917A10"
+           Scope="perMachine">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Nothing Ear (PC) is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/MR-1124/Nothing-Ear-PC" />
+
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Nothing Ear (PC)" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppMenuFolder" Name="Nothing Ear (PC)" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder" />
+
+    <Feature Id="MainFeature" Title="Nothing Ear (PC)" Level="1">
+      <ComponentRef Id="MainAppComponent" />
+      <ComponentRef Id="ShortcutsComponent" />
+    </Feature>
+
+    <Component Id="MainAppComponent" Directory="INSTALLFOLDER" Guid="5B1E2B04-12F4-4821-A4E1-10F3F8E9D001">
+      <File Id="MainAppExe"
+            Source="$(var.PublishDir)\NothingEarPC.exe"
+            KeyPath="yes" />
+    </Component>
+
+    <Component Id="ShortcutsComponent" Directory="INSTALLFOLDER" Guid="7D82C1E4-5F39-4E31-8C12-90F29A6A1B20">
+      <Shortcut Id="StartMenuShortcut"
+                Directory="AppMenuFolder"
+                Name="Nothing Ear (PC)"
+                Description="Control Nothing &amp; CMF audio devices on Windows"
+                Target="[INSTALLFOLDER]NothingEarPC.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="AppIcon.ico" />
+
+      <Shortcut Id="DesktopShortcut"
+                Directory="DesktopFolder"
+                Name="Nothing Ear (PC)"
+                Description="Control Nothing &amp; CMF audio devices on Windows"
+                Target="[INSTALLFOLDER]NothingEarPC.exe"
+                WorkingDirectory="INSTALLFOLDER"
+                Icon="AppIcon.ico" />
+
+      <RemoveFolder Id="RemoveStartMenuFolder" Directory="AppMenuFolder" On="uninstall" />
+      <RegistryValue Root="HKCU"
+                     Key="Software\NothingEarPC"
+                     Name="Installed"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
+    </Component>
+
+  </Package>
+</Wix>
