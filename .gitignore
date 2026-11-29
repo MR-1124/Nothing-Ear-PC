@@ -1,3 +1,6 @@
+# Upstream web source (auto-fetched on build if missing)
+ear-web/
+
 # Build & IDE outputs
 bin/
 obj/

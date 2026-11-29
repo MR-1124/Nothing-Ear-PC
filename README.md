@@ -45,6 +45,7 @@ A native Windows desktop application (available in both **Portable** and **Insta
 
 ### Prerequisites
 - [.NET 10 SDK](https://dotnet.microsoft.com/) (or newer compatible SDK with Windows Desktop workload)
+- `git` in `PATH` (if building from a fresh clone, the build automatically fetches [`radiance-project/ear-web`](https://github.com/radiance-project/ear-web) assets into `ear-web/`)
 
 ### Run Tests
 ```powershell
@@ -67,16 +68,17 @@ Output artifacts and `SHA256SUMS.txt` are generated in `dist/`.
 ## Repository Structure
 
 ```text
-├── ear-web/                  # Cloned upstream web app source, assets, & device configs
 ├── src/
 │   ├── EarPC.slnx
-│   ├── EarPC.Bluetooth/      # WinRT RFCOMM transport, SerialBridgeHost, settings, diagnostics
-│   ├── EarPC.App/            # WPF + WebView2 host, custom title bar, tray, desktop UI overrides
-│   └── EarPC.Tests/          # xUnit test suite (50 tests)
+│   ├── EarPC.Bluetooth/       # WinRT RFCOMM transport, SerialBridgeHost, settings, diagnostics
+│   ├── EarPC.App/             # WPF + WebView2 host, custom title bar, tray, desktop UI overrides
+│   └── EarPC.Tests/           # xUnit test suite (50 tests)
 ├── packaging/EarPC.Installer/ # WiX v5 MSI installer definition
 ├── scripts/build-release.ps1  # Automated test + Portable + MSI build script
-└── docs/                     # Master implementation plan & phase reports
+└── docs/                      # Master implementation plan & phase reports
 ```
+
+*(Upstream `ear-web/` is excluded from git via `.gitignore` and fetched automatically during `dotnet build`.)*
 
 ---
 
@@ -90,5 +92,5 @@ Output artifacts and `SHA256SUMS.txt` are generated in `dist/`.
 ## Credits & License
 
 - Built on top of [`radiance-project/ear-web`](https://github.com/radiance-project/ear-web) (credits to **RapidZapper**, **Bendix**, and **DerrenGoneDigital**).
-- Licensed under the **GNU General Public License / AGPL-3.0** terms of the upstream `ear-web` project (see [ear-web/LICENSE](ear-web/LICENSE)).
+- Licensed under the **GNU General Public License / AGPL-3.0** terms of the upstream `ear-web` project (see [upstream LICENSE](https://github.com/radiance-project/ear-web/blob/main/LICENSE)).
 - This is an unofficial application and is not affiliated with, sponsored by, or endorsed by Nothing Technology Limited.

@@ -8,6 +8,13 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $RepoRoot
 
 try {
+    $EarWebIndex = Join-Path $RepoRoot "ear-web\res\index.html"
+    if (-not (Test-Path $EarWebIndex)) {
+        Write-Host "==> Fetching upstream radiance-project/ear-web assets..." -ForegroundColor Cyan
+        git clone --depth 1 https://github.com/radiance-project/ear-web.git (Join-Path $RepoRoot "ear-web")
+        if ($LASTEXITCODE -ne 0) { throw "Failed to clone radiance-project/ear-web" }
+    }
+
     if (-not $SkipTests) {
         Write-Host "==> Running unit test suite (Release)..." -ForegroundColor Cyan
         dotnet test "src\EarPC.slnx" -c Release

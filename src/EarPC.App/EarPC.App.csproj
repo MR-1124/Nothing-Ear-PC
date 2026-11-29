@@ -36,4 +36,9 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
 
+  <Target Name="EnsureEarWebSource" BeforeTargets="CollectPackageReferences;BeforeResolveReferences" Condition="!Exists('..\..\ear-web\res\index.html')">
+    <Message Importance="high" Text="Fetching upstream radiance-project/ear-web assets into ..\..\ear-web..." />
+    <Exec Command="git clone --depth 1 https://github.com/radiance-project/ear-web.git &quot;$(MSBuildThisFileDirectory)..\..\ear-web&quot;" />
+  </Target>
+
 </Project>
