@@ -1,58 +1,100 @@
+<div align="center">
+
 # Nothing Ear (PC)
 
-A native Windows desktop application (available in both **Portable** and **Installable `.msi`** editions) for controlling Nothing and CMF audio devices over Windows Bluetooth RFCOMM — built with **C# (`.NET 10`, WPF, WebView2, WinRT RFCOMM)** by reusing and enhancing [`radiance-project/ear-web`](https://github.com/radiance-project/ear-web).
+**Native Windows Desktop Control Companion for Nothing & CMF Audio Devices**
+
+[![Release](https://img.shields.io/github/v/release/MR-1124/Nothing-Ear-PC?style=for-the-badge&color=d71921&label=Release)](https://github.com/MR-1124/Nothing-Ear-PC/releases/latest)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-18181b?style=for-the-badge&logo=windows)](https://github.com/MR-1124/Nothing-Ear-PC/releases)
+[![.NET 10](https://img.shields.io/badge/.NET-10%20WPF%20%2B%20WebView2-512BD4?style=for-the-badge&logo=dotnet)](https://dotnet.microsoft.com/)
+[![License](https://img.shields.io/badge/License-AGPL--3.0-27272a?style=for-the-badge)](https://github.com/radiance-project/ear-web/blob/main/LICENSE)
+[![Support](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-ffdd00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/mr1124)
+
+Built with **C# (`.NET 10`, WPF, WebView2, WinRT RFCOMM)** by wrapping and enhancing [`radiance-project/ear-web`](https://github.com/radiance-project/ear-web) into standalone **Portable** and **Installable** Windows builds.
+
+[Download Latest Release](https://github.com/MR-1124/Nothing-Ear-PC/releases/latest) · [Supported Devices](#-supported-devices-20-models) · [Build from Source](#-building-from-source) · [Report Issue](https://github.com/MR-1124/Nothing-Ear-PC/issues) · [Support](https://buymeacoffee.com/mr1124)
+
+<br />
+
+<img src="img/Screenshot_Home.png" alt="Nothing Ear (PC) Connection Hub" width="900" />
+
+*Connection Hub featuring a custom frameless Nothing-themed title bar, live Bluetooth bridge status, and a searchable 20-device hardware explorer.*
+
+</div>
 
 ---
 
-## Features
+## ✨ Features
 
-- **Native Windows Bluetooth RFCOMM Bridge**: Connects directly to paired Nothing/CMF audio devices via WinRT `RfcommDeviceService` & `StreamSocket` (Fast Pair ID + Nothing SPP) — no browser required.
-- **Modern Nothing-Themed Desktop UI**:
-  - Custom frameless dark title bar with Windows 11 rounded corners, live model context pill, and live battery telemetry pill.
-  - Redesigned Connection Hub with searchable/filterable 20-device hardware explorer and Windows Bluetooth Settings shortcut.
-  - Enhanced dark styling layered cleanly onto all 21 `MainControl_*` device control views (ANC, Transparency, Presets & Chart.js Custom/Advanced EQ, Gestures, Bass Enhance, Spatial Audio, Dual Connect, In-Ear Detection, Low Latency, Find My Earbuds).
-- **Desktop Integration**:
-  - **System Tray** with live battery/device tooltip, quick restore, and configurable Close-to-Tray / Minimize-to-Tray behavior.
-  - **Single-Instance Guard** that brings the existing window to focus on relaunch.
-  - **Bluetooth Packet Diagnostics** log (`AUTH`, `OPEN`, `TX`, `RX`, `CLOSE`) and Settings dialog (`Settings` button in the title bar).
-- **Portable & Installable Distributions**:
-  - **Portable (`NothingEarPC-Portable-win-x64.exe` / `.zip`)**: Self-contained single executable storing settings and WebView2 data in `.\data\` beside the `.exe`.
-  - **Windows Installer (`NothingEarPC-Setup-win-x64.msi`)**: Installs to `Program Files\Nothing Ear (PC)` with Start Menu & Desktop shortcuts, Add/Remove Programs integration, and `%LocalAppData%\NothingEarPC\` storage.
-
----
-
-## Supported Devices
-
-- **Nothing**: `ear (1)`, `ear (stick)`, `ear (2)`, `Nothing Ear`, `Ear (a)`, `Ear (open)`, `Ear (3)`, `Ear (3a)`, `Headphone (1)`, `Headphone (a)`, `Headphone (1) Pro`
-- **CMF by Nothing**: `Buds Pro`, `Buds`, `Neckband Pro`, `Buds Pro 2`, `Buds 2`, `Buds 2 Plus`, `Buds 2a`, `Headphone Pro`, `Clip Pro`
+- **Native Windows Bluetooth RFCOMM Bridge**
+  - Connects directly to paired Nothing & CMF earbuds/headphones via WinRT `RfcommDeviceService` & `StreamSocket` (Fast Pair ID + Nothing SPP) — no Chromium browser tab or Web Serial flags needed.
+  - Custom dark-themed device picker showing paired & connected devices with a one-click shortcut to Windows Bluetooth Settings.
+- **Modern Desktop UI & Live Telemetry**
+  - Custom `42px` frameless title bar with Windows 11 rounded corners, runtime mode badge (`PORTABLE` / `DESKTOP`), active device pill, and live **battery status pill** synced directly from the device control view.
+  - Redesigned glassmorphic Connection Hub with instant brand filters (`All`, `Nothing`, `CMF`) and search across all 20 supported models.
+  - Full control parity across all `ear-web` device views: **ANC / Transparency**, **Presets & Chart.js Custom / Advanced EQ**, **Gestures**, **Bass Enhance**, **Spatial Audio**, **Dual Connect**, **In-Ear Detection**, **Low Latency**, and **Find My Earbuds**.
+- **Desktop-Native Quality of Life**
+  - **System Tray Integration**: Live device & battery tooltip, double-click restore, and configurable Close-to-Tray / Minimize-to-Tray preferences (`Shift + Close` or tray **Quit** exits completely).
+  - **Single-Instance Guard**: Relaunching the app brings the active window to the foreground.
+  - **Bluetooth Packet Diagnostics**: Built-in `AUTH` / `OPEN` / `TX` / `RX` / `CLOSE` ring-buffer log viewer in the **Settings** dialog.
 
 ---
 
-## Usage
+## 📦 Downloads & Editions
 
-1. Pair your Nothing or CMF audio device in **Windows Bluetooth & devices** settings.
-2. Keep earbuds out of the case (or headphones powered on and connected).
-3. Launch `NothingEarPC.exe` and click **Connect Device**, then select your device from the picker.
+Grab the latest `win-x64` release from the [Releases page](https://github.com/MR-1124/Nothing-Ear-PC/releases/latest):
 
-### Requirements
-- Windows 10 (build 19041+) or Windows 11 (`x64`)
-- Microsoft Edge WebView2 Evergreen Runtime (preinstalled on Windows 11 and modern Windows 10)
-- Bluetooth Classic adapter
+| Edition | File | Data Storage | Best For |
+|---|---|---|---|
+| **Windows Installer** | `NothingEarPC-Setup-win-x64.msi` | `%LocalAppData%\NothingEarPC\` | Standard install to `Program Files\Nothing Ear (PC)` with Start Menu & Desktop shortcuts |
+| **Portable (Single EXE)** | `NothingEarPC-Portable-win-x64.exe` | `.\data\` beside the `.exe` | Zero-install USB / folder usage with zero system footprint |
+| **Portable (Archive)** | `NothingEarPC-Portable-win-x64.zip` | `.\data\` beside the `.exe` | Portable `.exe` + `portable.mode` marker + `README.txt` |
+
+### System Requirements
+- **OS**: Windows 10 (build `19041`+) or Windows 11 (`x64`)
+- **Runtime**: Microsoft Edge WebView2 Evergreen Runtime *(preinstalled on Windows 11 and modern Windows 10)*
+- **Hardware**: Bluetooth Classic adapter
 
 ---
 
-## Building from Source
+## 🚀 Quick Start
+
+1. Pair your Nothing or CMF audio device in **Windows Settings → Bluetooth & devices**.
+2. Keep earbuds out of the charging case (or headphones powered on and connected).
+3. Launch **Nothing Ear (PC)**, click **Connect Device**, and pick your device from the list.
+
+---
+
+## 🎧 Supported Devices (20 Models)
+
+| Nothing | CMF by Nothing |
+|---|---|
+| Nothing ear (1) | CMF Buds Pro |
+| Nothing ear (stick) | CMF Buds |
+| Nothing ear (2) | CMF Neckband Pro |
+| Nothing Ear | CMF Buds Pro 2 |
+| Nothing Ear (a) | CMF Buds 2 |
+| Nothing Ear (open) | CMF Buds 2 Plus |
+| Nothing Ear (3) | CMF Buds 2a |
+| Nothing Ear (3a) | CMF Headphone Pro |
+| Nothing Headphone (1) | CMF Clip Pro |
+| Nothing Headphone (a) | |
+| Nothing Headphone (1) Pro | |
+
+---
+
+## 🛠️ Building from Source
 
 ### Prerequisites
-- [.NET 10 SDK](https://dotnet.microsoft.com/) (or newer compatible SDK with Windows Desktop workload)
-- `git` in `PATH` (if building from a fresh clone, the build automatically fetches [`radiance-project/ear-web`](https://github.com/radiance-project/ear-web) assets into `ear-web/`)
+- [.NET 10 SDK](https://dotnet.microsoft.com/) (with Windows Desktop workload)
+- `git` available in `PATH` *(fresh-clone builds automatically fetch [`radiance-project/ear-web`](https://github.com/radiance-project/ear-web) assets into `ear-web/`)*
 
 ### Run Tests
 ```powershell
 dotnet test src\EarPC.slnx
 ```
 
-### Run Interactive Debug / Smoke Checks
+### Run in Debug Mode
 ```powershell
 dotnet run --project src\EarPC.App\EarPC.App.csproj -- --debug --portable
 ```
@@ -61,36 +103,35 @@ dotnet run --project src\EarPC.App\EarPC.App.csproj -- --debug --portable
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 ```
-Output artifacts and `SHA256SUMS.txt` are generated in `dist/`.
+All release binaries and `SHA256SUMS.txt` are generated under `dist/`.
 
 ---
 
-## Repository Structure
+## 📁 Repository Structure
 
 ```text
+├── img/                        # Application screenshots for README
 ├── src/
 │   ├── EarPC.slnx
-│   ├── EarPC.Bluetooth/       # WinRT RFCOMM transport, SerialBridgeHost, settings, diagnostics
-│   ├── EarPC.App/             # WPF + WebView2 host, custom title bar, tray, desktop UI overrides
-│   └── EarPC.Tests/           # xUnit test suite (50 tests)
-├── packaging/EarPC.Installer/ # WiX v5 MSI installer definition
-├── scripts/build-release.ps1  # Automated test + Portable + MSI build script
-└── docs/                      # Master implementation plan & phase reports
+│   ├── EarPC.Bluetooth/        # WinRT RFCOMM transport, SerialBridgeHost, settings, diagnostics
+│   ├── EarPC.App/              # WPF + WebView2 host, custom title bar, tray, desktop UI overrides
+│   └── EarPC.Tests/            # xUnit verification suite (50 tests)
+├── packaging/EarPC.Installer/  # WiX v5 MSI installer project
+├── scripts/build-release.ps1   # Automated test + Portable + MSI build script
+└── docs/                       # Implementation plan & phase reports
 ```
 
-*(Upstream `ear-web/` is excluded from git via `.gitignore` and fetched automatically during `dotnet build`.)*
+---
+
+## 💬 Links & Support
+
+- **Bug Reports & Feature Requests**: [GitHub Issues](https://github.com/MR-1124/Nothing-Ear-PC/issues)
+- **Support Development**: [Buy Me a Coffee](https://buymeacoffee.com/mr1124)
 
 ---
 
-## Links & Support
+## 🙏 Credits & License
 
-- **Report Issues**: [GitHub Issues](https://github.com/MR-1124/Nothing-Ear-PC/issues)
-- **Support**: [Buy Me a Coffee](https://buymeacoffee.com/mr1124)
-
----
-
-## Credits & License
-
-- Built on top of [`radiance-project/ear-web`](https://github.com/radiance-project/ear-web) (credits to **RapidZapper**, **Bendix**, and **DerrenGoneDigital**).
-- Licensed under the **GNU General Public License / AGPL-3.0** terms of the upstream `ear-web` project (see [upstream LICENSE](https://github.com/radiance-project/ear-web/blob/main/LICENSE)).
-- This is an unofficial application and is not affiliated with, sponsored by, or endorsed by Nothing Technology Limited.
+- Built on top of [`radiance-project/ear-web`](https://github.com/radiance-project/ear-web) — upstream credits to **RapidZapper**, **Bendix**, and **DerrenGoneDigital**.
+- Distributed under the **GNU General Public License / AGPL-3.0** terms of the upstream `ear-web` project (see [upstream LICENSE](https://github.com/radiance-project/ear-web/blob/main/LICENSE)).
+- *Disclaimer: This is an unofficial companion application and is not affiliated with, sponsored by, or endorsed by Nothing Technology Limited.*
