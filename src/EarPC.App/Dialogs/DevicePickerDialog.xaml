@@ -97,12 +97,14 @@
                                 </StackPanel>
                                 <Border Grid.Column="1"
                                         VerticalAlignment="Center"
-                                        CornerRadius="99"
-                                        Padding="9,3"
+                                        Height="22"
+                                        CornerRadius="11"
+                                        Padding="10,0"
                                         Background="{Binding StatusBackground}">
                                     <TextBlock Text="{Binding StatusLabel}"
                                                FontSize="10"
                                                FontWeight="Bold"
+                                               VerticalAlignment="Center"
                                                Foreground="{Binding StatusForeground}" />
                                 </Border>
                             </Grid>

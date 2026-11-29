@@ -65,44 +65,50 @@
                         <Border Background="#1E1E22"
                                 BorderBrush="#2E2E34"
                                 BorderThickness="1"
-                                CornerRadius="99"
-                                Padding="8,2"
+                                Height="22"
+                                CornerRadius="11"
+                                Padding="10,0"
                                 Margin="12,0,0,0"
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="ModeBadgeText"
                                        Text="DESKTOP"
                                        FontSize="10"
                                        FontWeight="SemiBold"
-                                       Foreground="#A1A1AA" />
+                                       Foreground="#A1A1AA"
+                                       VerticalAlignment="Center" />
                         </Border>
 
                         <Border x:Name="ContextPill"
                                 Background="#19191C"
                                 BorderBrush="#2A2A30"
                                 BorderThickness="1"
-                                CornerRadius="99"
-                                Padding="9,2"
+                                Height="22"
+                                CornerRadius="11"
+                                Padding="10,0"
                                 Margin="8,0,0,0"
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="ContextText"
                                        Text="Connection Hub"
                                        FontSize="10.5"
-                                       Foreground="#D4D4D8" />
+                                       Foreground="#D4D4D8"
+                                       VerticalAlignment="Center" />
                         </Border>
 
                         <Border x:Name="BatteryPill"
                                 Background="#19191C"
                                 BorderBrush="#2A2A30"
                                 BorderThickness="1"
-                                CornerRadius="99"
-                                Padding="9,2"
+                                Height="22"
+                                CornerRadius="11"
+                                Padding="10,0"
                                 Margin="6,0,0,0"
                                 Visibility="Collapsed"
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="BatteryText"
                                        FontFamily="Consolas"
                                        FontSize="10.5"
-                                       Foreground="#4ADE80" />
+                                       Foreground="#4ADE80"
+                                       VerticalAlignment="Center" />
                         </Border>
                     </StackPanel>
 

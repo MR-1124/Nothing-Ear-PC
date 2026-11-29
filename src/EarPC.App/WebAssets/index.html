@@ -13,11 +13,13 @@
     <script src="./js/control.js"></script>
     <style>
         .hub-shell {
-            min-height: 100vh;
+            height: 100vh;
+            width: 100%;
+            box-sizing: border-box;
             display: flex;
             flex-direction: column;
             padding: 24px 28px 18px;
-            max-width: 1180px;
+            max-width: 1360px;
             margin: 0 auto;
             gap: 18px;
             font-family: NothingNormal2, "Segoe UI", sans-serif;
@@ -55,6 +57,11 @@
         }
 
         @media (max-width: 860px) {
+            .hub-shell {
+                height: auto;
+                min-height: 100vh;
+            }
+
             .hub-grid {
                 grid-template-columns: 1fr;
             }
@@ -235,6 +242,7 @@
             display: flex;
             flex-direction: column;
             min-height: 0;
+            overflow: hidden;
         }
 
         .catalog-header {
@@ -295,12 +303,15 @@
         }
 
         .devices-grid {
+            flex: 1;
+            min-height: 0;
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+            grid-auto-rows: max-content;
+            align-content: start;
             gap: 10px;
             overflow-y: auto;
             padding-right: 4px;
-            max-height: 500px;
         }
 
         .device-card {
@@ -308,9 +319,11 @@
             border: 1px solid rgba(255, 255, 255, 0.06);
             border-radius: 14px;
             padding: 12px 10px;
+            min-height: 128px;
             display: flex;
             flex-direction: column;
             align-items: center;
+            justify-content: center;
             text-align: center;
             gap: 8px;
             transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;

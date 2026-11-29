@@ -55,6 +55,7 @@ public sealed class VirtualAssetRouterTests
         Assert.Contains("https://buymeacoffee.com/mr1124", html, StringComparison.Ordinal);
         Assert.DoesNotContain("discord.gg", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ko-fi.com", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("max-height: 500px", html, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
