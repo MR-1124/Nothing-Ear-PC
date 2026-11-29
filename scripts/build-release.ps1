@@ -15,15 +15,24 @@ try {
     }
 
     $DistDir = Join-Path $RepoRoot "dist"
-    if (Test-Path $DistDir) {
-        Remove-Item -Recurse -Force $DistDir
-    }
     New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
+
+    $PortableExeOut = Join-Path $DistDir "NothingEarPC-Portable-win-x64.exe"
+    $RunningLock = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $PortableExeOut }
+    if ($RunningLock) {
+        throw "Cannot overwrite '$PortableExeOut' while it is running (PID $($RunningLock.Id)). Quit it from the System Tray and re-run."
+    }
 
     $PortableStage = Join-Path $DistDir "portable-stage"
     $PortableZipStage = Join-Path $DistDir "portable-zip"
     $InstallerPayload = Join-Path $DistDir "installer-payload"
     $InstallerOut = Join-Path $DistDir "installer-out"
+
+    foreach ($dir in @($PortableStage, $PortableZipStage, $InstallerPayload, $InstallerOut)) {
+        if (Test-Path $dir) {
+            Remove-Item -Recurse -Force $dir
+        }
+    }
 
     Write-Host "==> Publishing Portable single-file executable..." -ForegroundColor Cyan
     dotnet publish "src\EarPC.App\EarPC.App.csproj" `
@@ -85,7 +94,12 @@ Requires Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and modern 
     Remove-Item -Recurse -Force $PortableStage, $PortableZipStage, $InstallerPayload, $InstallerOut
 
     Write-Host "==> Writing SHA256SUMS.txt..." -ForegroundColor Cyan
-    $Artifacts = Get-ChildItem -Path $DistDir -File | Sort-Object Name
+    $ReleaseNames = @(
+        "NothingEarPC-Portable-win-x64.exe",
+        "NothingEarPC-Portable-win-x64.zip",
+        "NothingEarPC-Setup-win-x64.msi"
+    )
+    $Artifacts = $ReleaseNames | ForEach-Object { Get-Item (Join-Path $DistDir $_) }
     $HashLines = foreach ($f in $Artifacts) {
         $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $($f.Name)"
@@ -93,7 +107,7 @@ Requires Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and modern 
     Set-Content -Path (Join-Path $DistDir "SHA256SUMS.txt") -Value $HashLines -Encoding ASCII
 
     Write-Host "==> Release build complete:" -ForegroundColor Green
-    Get-ChildItem -Path $DistDir -File | Format-Table Name, Length
+    $Artifacts | Format-Table Name, Length
 }
 finally {
     Pop-Location
