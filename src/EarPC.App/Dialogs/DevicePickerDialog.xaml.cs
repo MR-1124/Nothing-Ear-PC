@@ -22,7 +22,20 @@ public partial class DevicePickerDialog : Window
         _refreshAsync = refreshAsync;
         InitializeComponent();
 
-        SourceInitialized += (_, _) => NativeWindowChrome.ApplyModernDarkFrame(this);
+        SourceInitialized += (_, _) => NativeWindowChrome.ApplyThemeFrame(this, System.Windows.Application.Current?.Resources["ThemeWindowBgBrush"] is SolidColorBrush b && b.Color.R > 200);
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter && ConnectButton.IsEnabled)
+            {
+                ConnectButton_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                CancelButton_Click(this, new RoutedEventArgs());
+                e.Handled = true;
+            }
+        };
         MouseLeftButtonDown += (_, e) =>
         {
             if (e.ButtonState == MouseButtonState.Pressed && e.OriginalSource is FrameworkElement)

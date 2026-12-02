@@ -78,6 +78,39 @@ public sealed class WinRtRfcommTransport : IBluetoothSerialTransport
         return Task.FromResult(port);
     }
 
+    public async Task<bool> IsDeviceConnectedAsync(string bluetoothAddress, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!TryParseBluetoothAddress(bluetoothAddress, out ulong rawAddress))
+        {
+            return false;
+        }
+
+        try
+        {
+            using BluetoothDevice? device = await BluetoothDevice.FromBluetoothAddressAsync(rawAddress);
+            return device is not null && device.ConnectionStatus == BluetoothConnectionStatus.Connected;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool TryParseBluetoothAddress(string formatted, out ulong address)
+    {
+        address = 0;
+        if (string.IsNullOrWhiteSpace(formatted))
+        {
+            return false;
+        }
+
+        string hex = formatted.Replace(":", "", StringComparison.Ordinal)
+            .Replace("-", "", StringComparison.Ordinal)
+            .Trim();
+        return hex.Length == 12 && ulong.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out address);
+    }
+
     public static string FormatBluetoothAddress(ulong address)
     {
         Span<byte> bytes = stackalloc byte[6];
@@ -91,6 +124,7 @@ public sealed class WinRtRfcommTransport : IBluetoothSerialTransport
 
 internal sealed class WinRtRfcommPort : IBluetoothSerialPort
 {
+    private const int ConnectTimeoutMs = 10000;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private RfcommDeviceService? _service;
     private StreamSocket? _socket;
@@ -115,7 +149,7 @@ internal sealed class WinRtRfcommPort : IBluetoothSerialPort
         RfcommDeviceService? service = await RfcommDeviceService.FromIdAsync(Descriptor.DeviceId);
         if (service is null)
         {
-            throw new IOException($"Unable to open Bluetooth RFCOMM service for {Descriptor.DeviceName} ({Descriptor.ServiceClassId}).");
+            throw new IOException($"Unable to access Bluetooth RFCOMM service for {Descriptor.DeviceName}. Try toggling Bluetooth off/on or re-pairing in Windows Settings.");
         }
 
         var socket = new StreamSocket();
@@ -123,24 +157,42 @@ internal sealed class WinRtRfcommPort : IBluetoothSerialPort
         {
             try
             {
-                await socket.ConnectAsync(
+                await ConnectWithTimeoutAsync(
+                    socket,
                     service.ConnectionHostName,
                     service.ConnectionServiceName,
-                    SocketProtectionLevel.BluetoothEncryptionAllowNullAuthentication);
+                    SocketProtectionLevel.BluetoothEncryptionAllowNullAuthentication,
+                    cancellationToken);
             }
             catch (COMException)
             {
-                await socket.ConnectAsync(
+                await ConnectWithTimeoutAsync(
+                    socket,
                     service.ConnectionHostName,
                     service.ConnectionServiceName,
-                    service.ProtectionLevel);
+                    service.ProtectionLevel,
+                    cancellationToken);
             }
 
             _service = service;
             _socket = socket;
             _inputStream = socket.InputStream.AsStreamForRead(bufferSize: 4096);
-            _outputStream = socket.OutputStream.AsStreamForWrite(bufferSize: 4096);
+            _outputStream = socket.OutputStream.AsStreamForWrite(bufferSize: 0);
             IsOpen = true;
+        }
+        catch (COMException ex)
+        {
+            socket.Dispose();
+            service.Dispose();
+            throw new IOException(FormatConnectError(Descriptor.DeviceName, ex), ex);
+        }
+        catch (TimeoutException)
+        {
+            socket.Dispose();
+            service.Dispose();
+            throw new IOException(
+                $"Timed out connecting to {Descriptor.DeviceName} over Bluetooth. " +
+                "Make sure the earbuds are out of the case, connected to this PC, and not held by another app.");
         }
         catch
         {
@@ -148,6 +200,44 @@ internal sealed class WinRtRfcommPort : IBluetoothSerialPort
             service.Dispose();
             throw;
         }
+    }
+
+    private static async Task ConnectWithTimeoutAsync(
+        StreamSocket socket,
+        Windows.Networking.HostName hostName,
+        string serviceName,
+        SocketProtectionLevel protectionLevel,
+        CancellationToken cancellationToken)
+    {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(ConnectTimeoutMs);
+
+        Task connectTask = socket.ConnectAsync(hostName, serviceName, protectionLevel).AsTask();
+        var cancelTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var reg = timeoutCts.Token.Register(() => cancelTcs.TrySetResult());
+
+        Task finished = await Task.WhenAny(connectTask, cancelTcs.Task);
+        if (finished != connectTask)
+        {
+            // Dispose/abort pending WinRT socket connect when cancelled or timed out
+            try { socket.Dispose(); } catch { }
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new TimeoutException();
+        }
+
+        await connectTask;
+    }
+
+    private static string FormatConnectError(string deviceName, COMException ex)
+    {
+        return unchecked((uint)ex.HResult) switch
+        {
+            0x80072740 => $"Bluetooth port for {deviceName} is already in use (0x80072740). Close any other Nothing/CMF companion app or tray instance and try again.",
+            0x8007274D or 0x8007274C or 0x80072743 or 0x80072751 or 0x80070490 or 0x8007048F =>
+                $"Could not reach {deviceName} over Bluetooth (0x{ex.HResult:X8}). Keep the earbuds out of the case and ensure they are actively connected in Windows Bluetooth Settings.",
+            0x80070005 => $"Windows denied Bluetooth access for {deviceName} (0x80070005). Check Windows Privacy -> Bluetooth permissions or re-pair the device.",
+            _ => $"Could not connect to {deviceName} over Bluetooth RFCOMM (0x{ex.HResult:X8}). Make sure the device is connected and close any other Nothing/CMF companion app using it."
+        };
     }
 
     public async Task<int> ReadAsync(byte[] buffer, CancellationToken cancellationToken = default)

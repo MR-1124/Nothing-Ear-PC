@@ -21,22 +21,58 @@ public sealed class DesktopFeaturesTests
             {
                 CloseToTray = false,
                 MinimizeToTray = true,
+                StartWithWindows = false,
+                AutoConnectRemembered = false,
+                Theme = "light",
                 LastDeviceName = "Nothing Ear",
                 LastDeviceAddress = "AA:BB:CC:11:22:33"
             };
+            settings.UpsertRememberedDevice("AA:BB:CC:11:22:33", "Nothing Ear", "FEB1C7", "B171", "{\"name\":\"Nothing Ear\",\"base\":\"B171\"}");
 
             AppSettingsStore.Save(env, settings);
             AppSettings loaded = AppSettingsStore.Load(env);
 
             Assert.False(loaded.CloseToTray);
             Assert.True(loaded.MinimizeToTray);
+            Assert.False(loaded.StartWithWindows);
+            Assert.False(loaded.AutoConnectRemembered);
+            Assert.Equal("light", loaded.Theme);
+            Assert.True(loaded.IsLightTheme);
             Assert.Equal("Nothing Ear", loaded.LastDeviceName);
-            Assert.Equal("AA:BB:CC:11:22:33", loaded.LastDeviceAddress);
+            RememberedBluetoothDevice? rem = loaded.FindRememberedDevice("aa:bb:cc:11:22:33");
+            Assert.NotNull(rem);
+            Assert.Equal("FEB1C7", rem.Sku);
+            Assert.Equal("B171", rem.ModelBase);
+
+            loaded.ClearRememberedDevices();
+            Assert.Empty(loaded.RememberedDevices);
+            Assert.Null(loaded.LastDeviceAddress);
             Assert.True(File.Exists(Path.Combine(tempBase, "data", "settings.json")));
         }
         finally
         {
             Directory.Delete(tempBase, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void WindowsStartupService_FormatsCommandLineAndTogglesTestRegistryKey()
+    {
+        Assert.Equal("\"C:\\App\\NothingEarPC.exe\" --startup", WindowsStartupService.BuildStartupCommandLine(@"C:\App\NothingEarPC.exe", isPortable: false));
+        Assert.Equal("\"C:\\App\\NothingEarPC.exe\" --portable --startup", WindowsStartupService.BuildStartupCommandLine(@"C:\App\NothingEarPC.exe", isPortable: true));
+
+        string testSubKey = $@"Software\EarPC_UnitTest_{Guid.NewGuid():N}";
+        try
+        {
+            Assert.True(WindowsStartupService.Sync(true, @"C:\App\NothingEarPC.exe", isPortable: true, runKeyPath: testSubKey, valueName: "TestEntry"));
+            Assert.True(WindowsStartupService.IsEnabled(runKeyPath: testSubKey, valueName: "TestEntry"));
+
+            Assert.True(WindowsStartupService.Sync(false, @"C:\App\NothingEarPC.exe", isPortable: true, runKeyPath: testSubKey, valueName: "TestEntry"));
+            Assert.False(WindowsStartupService.IsEnabled(runKeyPath: testSubKey, valueName: "TestEntry"));
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(testSubKey, throwOnMissingSubKey: false);
         }
     }
 

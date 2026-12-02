@@ -9,8 +9,8 @@
         MinWidth="820"
         MinHeight="640"
         WindowStartupLocation="CenterScreen"
-        Background="#111112"
-        Foreground="#F4F4F5"
+        Background="{DynamicResource ThemeWindowBgBrush}"
+        Foreground="{DynamicResource ThemeTextPrimaryBrush}"
         WindowStyle="None"
         AllowsTransparency="False"
         ResizeMode="CanResize">
@@ -24,9 +24,9 @@
     </shell:WindowChrome.WindowChrome>
 
     <Border x:Name="RootBorder"
-            BorderBrush="#27272A"
+            BorderBrush="{DynamicResource ThemeBorderBrush}"
             BorderThickness="1"
-            Background="#111112">
+            Background="{DynamicResource ThemeWindowBgBrush}">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="42" />
@@ -35,8 +35,8 @@
 
             <!-- Custom Modern Nothing-Themed Title Bar -->
             <Border Grid.Row="0"
-                    Background="#141416"
-                    BorderBrush="#242428"
+                    Background="{DynamicResource ThemeChromeBgBrush}"
+                    BorderBrush="{DynamicResource ThemeBorderBrush}"
                     BorderThickness="0,0,0,1">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -49,21 +49,29 @@
                                 Orientation="Horizontal"
                                 VerticalAlignment="Center"
                                 Margin="14,0,0,0">
-                        <Ellipse Width="8"
-                                 Height="8"
+                        <Grid Width="20"
+                              Height="20"
+                              Margin="0,0,8,0"
+                              VerticalAlignment="Center">
+                            <Image x:Name="TitleBarDarkLogo" RenderOptions.BitmapScalingMode="HighQuality" Stretch="Uniform" Opacity="1" />
+                            <Image x:Name="TitleBarLightLogo" RenderOptions.BitmapScalingMode="HighQuality" Stretch="Uniform" Opacity="0" />
+                        </Grid>
+
+                        <Ellipse Width="7"
+                                 Height="7"
                                  Fill="#D71921"
-                                 Margin="0,0,10,0"
+                                 Margin="0,0,8,0"
                                  VerticalAlignment="Center" />
 
                         <TextBlock Text="NOTHING EAR (PC)"
                                    FontFamily="Consolas"
                                    FontWeight="Bold"
                                    FontSize="12.5"
-                                   Foreground="#F4F4F5"
+                                   Foreground="{DynamicResource ThemeTextPrimaryBrush}"
                                    VerticalAlignment="Center" />
 
-                        <Border Background="#1E1E22"
-                                BorderBrush="#2E2E34"
+                        <Border Background="{DynamicResource ThemePillBgBrush}"
+                                BorderBrush="{DynamicResource ThemeBorderBrush}"
                                 BorderThickness="1"
                                 Height="22"
                                 CornerRadius="11"
@@ -74,13 +82,13 @@
                                        Text="DESKTOP"
                                        FontSize="10"
                                        FontWeight="SemiBold"
-                                       Foreground="#A1A1AA"
+                                       Foreground="{DynamicResource ThemeTextMutedBrush}"
                                        VerticalAlignment="Center" />
                         </Border>
 
                         <Border x:Name="ContextPill"
-                                Background="#19191C"
-                                BorderBrush="#2A2A30"
+                                Background="{DynamicResource ThemeCardBgBrush}"
+                                BorderBrush="{DynamicResource ThemeBorderBrush}"
                                 BorderThickness="1"
                                 Height="22"
                                 CornerRadius="11"
@@ -90,13 +98,13 @@
                             <TextBlock x:Name="ContextText"
                                        Text="Connection Hub"
                                        FontSize="10.5"
-                                       Foreground="#D4D4D8"
+                                       Foreground="{DynamicResource ThemeTextSecondaryBrush}"
                                        VerticalAlignment="Center" />
                         </Border>
 
                         <Border x:Name="BatteryPill"
-                                Background="#19191C"
-                                BorderBrush="#2A2A30"
+                                Background="{DynamicResource ThemeCardBgBrush}"
+                                BorderBrush="{DynamicResource ThemeBorderBrush}"
                                 BorderThickness="1"
                                 Height="22"
                                 CornerRadius="11"
@@ -107,7 +115,7 @@
                             <TextBlock x:Name="BatteryText"
                                        FontFamily="Consolas"
                                        FontSize="10.5"
-                                       Foreground="#4ADE80"
+                                       Foreground="{DynamicResource ThemeBatteryFgBrush}"
                                        VerticalAlignment="Center" />
                         </Border>
                     </StackPanel>
@@ -136,6 +144,18 @@
                                 ToolTip="Reload UI"
                                 Click="ReloadButton_Click" />
 
+                        <Button x:Name="ThemeToggleButton"
+                                Style="{StaticResource TitleBarActionButtonStyle}"
+                                Padding="8,0"
+                                ToolTip="Switch to Light Mode"
+                                Click="ThemeToggleButton_Click">
+                            <TextBlock x:Name="ThemeToggleIcon"
+                                       Text="&#xE706;"
+                                       FontFamily="Segoe MDL2 Assets"
+                                       FontSize="13"
+                                       VerticalAlignment="Center" />
+                        </Button>
+
                         <Button x:Name="SettingsButton"
                                 Style="{StaticResource TitleBarActionButtonStyle}"
                                 Content="Settings"
@@ -149,7 +169,7 @@
                                 Visibility="Collapsed"
                                 Click="DevToolsButton_Click" />
 
-                        <Rectangle Width="1" Height="18" Fill="#27272B" Margin="6,0" />
+                        <Rectangle Width="1" Height="18" Fill="{DynamicResource ThemeBorderBrush}" Margin="6,0" />
 
                         <Button Style="{StaticResource WindowCaptionButtonStyle}"
                                 Content="&#xE921;"
@@ -177,19 +197,19 @@
             </Border>
 
             <!-- WebView2 Host + Boot Overlay -->
-            <Grid Grid.Row="1" Background="#111112">
+            <Grid Grid.Row="1" Background="{DynamicResource ThemeWindowBgBrush}">
                 <wv2:WebView2 x:Name="WebView"
                               DefaultBackgroundColor="#111112" />
 
                 <Border x:Name="LoadingOverlay"
-                        Background="#111112"
+                        Background="{DynamicResource ThemeWindowBgBrush}"
                         Visibility="Visible">
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                         <Ellipse Width="12" Height="12" Fill="#D71921" HorizontalAlignment="Center" Margin="0,0,0,14" />
                         <TextBlock Text="INITIALIZING EAR (PC)..."
                                    FontFamily="Consolas"
                                    FontSize="12"
-                                   Foreground="#A1A1AA"
+                                   Foreground="{DynamicResource ThemeTextMutedBrush}"
                                    HorizontalAlignment="Center" />
                     </StackPanel>
                 </Border>

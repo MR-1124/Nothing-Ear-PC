@@ -13,7 +13,9 @@ internal static class NativeWindowChrome
     [DllImport("dwmapi.dll", PreserveSig = true)]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
-    public static void ApplyModernDarkFrame(Window window)
+    public static void ApplyModernDarkFrame(Window window) => ApplyThemeFrame(window, isLight: false);
+
+    public static void ApplyThemeFrame(Window window, bool isLight)
     {
         IntPtr hwnd = new WindowInteropHelper(window).Handle;
         if (hwnd == IntPtr.Zero)
@@ -21,7 +23,7 @@ internal static class NativeWindowChrome
             return;
         }
 
-        int darkMode = 1;
+        int darkMode = isLight ? 0 : 1;
         _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref darkMode, sizeof(int));
 
         int cornerPreference = DwmwcpRound;

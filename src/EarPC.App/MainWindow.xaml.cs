@@ -20,11 +20,21 @@ public partial class MainWindow : Window
     private readonly bool _debugMode;
     private readonly bool _smokeTestMode;
     private readonly bool _mockBtTestMode;
+    private readonly bool _startInTray;
     private readonly VirtualAssetRouter _assetRouter;
 
     private TrayIconService? _trayIcon;
+    private TrayFlyoutWindow? _flyoutWindow;
     private SerialBridgeHost? _serialBridge;
     private MockNothingBluetoothTransport? _mockTransport;
+    private FlyoutState _latestFlyoutState = FlyoutState.Disconnected;
+    private string? _pendingConnectionError;
+    private string? _activeBluetoothAddress;
+    private bool _isOnHomeHub = true;
+    private readonly CancellationTokenSource _autoConnectCts = new();
+    private readonly HashSet<string> _suppressedAutoConnectAddresses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DateTime> _autoConnectCooldowns = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, bool> _wasConnectedByMonitor = new(StringComparer.OrdinalIgnoreCase);
     private bool _forceExit;
     private bool _smokeNavCompleted;
     private bool _mockBtConnectTriggered;
@@ -36,29 +46,45 @@ public partial class MainWindow : Window
         AppEnvironment environment,
         bool debugMode,
         bool smokeTestMode,
-        bool mockBtTestMode = false)
+        bool mockBtTestMode = false,
+        bool startInTray = false)
     {
         _environment = environment;
         _settings = AppSettingsStore.Load(environment);
         _debugMode = debugMode;
         _smokeTestMode = smokeTestMode;
         _mockBtTestMode = mockBtTestMode;
+        _startInTray = startInTray;
         _assetRouter = new VirtualAssetRouter();
 
         InitializeComponent();
+
+        TitleBarDarkLogo.Source = AppThemeService.LoadEmbeddedPngBitmap("dark_mode.png");
+        TitleBarLightLogo.Source = AppThemeService.LoadEmbeddedPngBitmap("light_mode.png");
 
         ModeBadgeText.Text = environment.IsPortable ? "PORTABLE" : "DESKTOP";
         DevToolsButton.Visibility = debugMode ? Visibility.Visible : Visibility.Collapsed;
 
         if (!smokeTestMode && !mockBtTestMode)
         {
-            _trayIcon = new TrayIconService();
+            _flyoutWindow = new TrayFlyoutWindow();
+            _flyoutWindow.CommandRequested += cmd => Dispatcher.InvokeAsync(() => DispatchFlyoutCommandAsync(cmd));
+            _flyoutWindow.OpenMainWindowRequested += () => Dispatcher.Invoke(RestoreFromTray);
+            _flyoutWindow.QuitRequested += () => Dispatcher.Invoke(ForceExit);
+            _flyoutWindow.ThemeToggleRequested += () => Dispatcher.Invoke(ToggleThemeAndPersist);
+
+            _trayIcon = new TrayIconService(_settings.IsLightTheme);
+            _trayIcon.FlyoutToggleRequested += () => Dispatcher.Invoke(() => _flyoutWindow?.ToggleNearCursor());
             _trayIcon.ShowRequested += () => Dispatcher.Invoke(RestoreFromTray);
             _trayIcon.BluetoothSettingsRequested += () => OpenExternalUri("ms-settings:bluetooth");
             _trayIcon.ExitRequested += () => Dispatcher.Invoke(ForceExit);
+
+            WindowsStartupService.Sync(_settings.StartWithWindows, Environment.ProcessPath, _environment.IsPortable);
         }
 
-        SourceInitialized += (_, _) => NativeWindowChrome.ApplyModernDarkFrame(this);
+        ApplyTheme(_settings.IsLightTheme, animate: false);
+
+        SourceInitialized += (_, _) => NativeWindowChrome.ApplyThemeFrame(this, _settings.IsLightTheme);
         StateChanged += MainWindow_StateChanged;
         PreviewKeyDown += MainWindow_PreviewKeyDown;
         Loaded += MainWindow_Loaded;
@@ -94,6 +120,10 @@ public partial class MainWindow : Window
         try
         {
             await InitializeWebViewAsync();
+            if (!_smokeTestMode && !_mockBtTestMode)
+            {
+                _ = Task.Run(() => RunAutoConnectMonitorAsync(_autoConnectCts.Token));
+            }
         }
         catch (Exception ex)
         {
@@ -125,6 +155,12 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Closed(object? sender, EventArgs e)
     {
+        try { _autoConnectCts.Cancel(); } catch { }
+        _autoConnectCts.Dispose();
+
+        _flyoutWindow?.Close();
+        _flyoutWindow = null;
+
         _trayIcon?.Dispose();
         _trayIcon = null;
 
@@ -183,10 +219,33 @@ public partial class MainWindow : Window
             {
                 return;
             }
+            _pendingConnectionError = null;
+            _activeBluetoothAddress = choice.BluetoothAddress;
+            _suppressedAutoConnectAddresses.Remove(choice.BluetoothAddress);
             _settings.LastDeviceName = choice.DeviceName;
             _settings.LastDeviceAddress = choice.BluetoothAddress;
             AppSettingsStore.Save(_environment, _settings);
         };
+        _serialBridge.ErrorOccurred += err =>
+        {
+            if (!_mockBtTestMode && !_smokeTestMode)
+            {
+                _pendingConnectionError = err;
+                Dispatcher.InvokeAsync(async () =>
+                {
+                    if (WebView.CoreWebView2?.Source?.Contains("index.html", StringComparison.OrdinalIgnoreCase) == true)
+                    {
+                        string msgJson = JsonSerializer.Serialize(err);
+                        await WebView.CoreWebView2.ExecuteScriptAsync($"window.showHostConnectionError?.({msgJson});");
+                    }
+                });
+            }
+        };
+
+        string themeInitScript =
+            $"window.__earInitialTheme = '{(_settings.IsLightTheme ? "light" : "dark")}';\n" +
+            $"window.__earRememberedDevices = {BuildRememberedDevicesJson()};";
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(themeInitScript);
 
         if (_assetRouter.TryResolve($"{BluetoothProtocolConstants.VirtualOrigin}/serial-polyfill.js", out VirtualAssetResponse polyfill))
         {
@@ -287,6 +346,14 @@ public partial class MainWindow : Window
                     OpenExternalUri("ms-settings:bluetooth");
                     break;
 
+                case "openDiagnostics":
+                    OpenSettingsDialog();
+                    break;
+
+                case "deviceRecognized":
+                    HandleDeviceRecognized(doc.RootElement);
+                    break;
+
                 case "contextChanged":
                     if (doc.RootElement.TryGetProperty("label", out JsonElement labelEl) &&
                         labelEl.GetString() is { Length: > 0 } label)
@@ -297,6 +364,22 @@ public partial class MainWindow : Window
 
                 case "deviceStatus":
                     UpdateLiveDeviceStatus(doc.RootElement);
+                    break;
+
+                case "flyoutState":
+                    if (doc.RootElement.TryGetProperty("state", out JsonElement stateEl))
+                    {
+                        FlyoutState? parsed = JsonSerializer.Deserialize<FlyoutState>(stateEl.GetRawText());
+                        if (parsed is not null)
+                        {
+                            _latestFlyoutState = parsed;
+                            _flyoutWindow?.UpdateState(parsed);
+                        }
+                    }
+                    break;
+
+                case "showMainWindow":
+                    RestoreFromTray();
                     break;
 
                 case "smokeCheck":
@@ -347,6 +430,14 @@ public partial class MainWindow : Window
     private async void Core_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
         LoadingOverlay.Visibility = Visibility.Collapsed;
+
+        if (!string.IsNullOrEmpty(_pendingConnectionError) &&
+            WebView.CoreWebView2.Source.Contains("index.html", StringComparison.OrdinalIgnoreCase))
+        {
+            string msgJson = JsonSerializer.Serialize(_pendingConnectionError);
+            _pendingConnectionError = null;
+            await WebView.CoreWebView2.ExecuteScriptAsync($"window.showHostConnectionError?.({msgJson});");
+        }
 
         if (_mockBtTestMode)
         {
@@ -434,20 +525,47 @@ public partial class MainWindow : Window
                         const batL = (document.getElementById('battery-l')?.textContent || '').trim();
                         const batR = (document.getElementById('battery-r')?.textContent || '').trim();
                         const prod = (document.getElementById('prod_name')?.textContent || '').trim();
-                        if ((fw === '1.0.1.54' && batL.includes('85') && batR.includes('90')) || Date.now() > deadline) {
+                        const overlay = document.getElementById('device_loading_overlay');
+                        const overlayHidden = !overlay || window.getComputedStyle(overlay).display === 'none';
+                        if ((overlayHidden && fw === '1.0.1.54' && batL.includes('85') && batR.includes('90')) || Date.now() > deadline) {
                             clearInterval(timer);
-                            // Exercise interactive EQ and ANC UI actions
-                            if (typeof EQButtonPress === 'function') EQButtonPress(3);
-                            if (typeof setANC === 'function') setANC(0);
+                            // Exercise flyout bridge commands (EQ + ANC mode + ANC strength) + Carousel right->right + Theme toggle
+                            if (window.earDesktop && typeof window.earDesktop.executeFlyoutCommand === 'function') {
+                                window.earDesktop.executeFlyoutCommand({ action: 'selectEqMode', index: 1 });
+                                window.earDesktop.executeFlyoutCommand({ action: 'setAncMode', mode: 'on' });
+                                window.earDesktop.executeFlyoutCommand({ action: 'setAncStrength', strength: 'low' });
+                                window.earDesktop.executeFlyoutCommand({ action: 'setAncStrength', strength: 'high' });
+                            }
+                            const rightArrow = document.getElementById('right-arrow');
+                            if (rightArrow) {
+                                rightArrow.click();
+                                setTimeout(() => { rightArrow.click(); }, 120);
+                            }
+                            if (window.earDesktop && typeof window.earDesktop.applyTheme === 'function') {
+                                window.earDesktop.applyTheme('light');
+                            }
                             setTimeout(() => {
+                                const p1 = document.getElementById('page_1_container');
+                                const p2 = document.getElementById('page_2_container');
+                                const p3 = document.getElementById('page_3_container');
+                                const op1 = p1 ? parseFloat(window.getComputedStyle(p1).opacity || '1') : -1;
+                                const op2 = p2 ? parseFloat(window.getComputedStyle(p2).opacity || '1') : -1;
+                                const op3 = p3 ? parseFloat(window.getComputedStyle(p3).opacity || '0') : -1;
+                                const themeVal = document.documentElement.dataset.theme || '';
+                                const hasCredit = !!document.getElementById('mr1124_credit_line');
                                 window.chrome.webview.postMessage({
                                     type: 'mockBtVerified',
                                     firmware: fw,
                                     batteryLeft: batL,
                                     batteryRight: batR,
-                                    prodName: prod
+                                    prodName: prod,
+                                    op1,
+                                    op2,
+                                    op3,
+                                    themeVal,
+                                    hasCredit
                                 });
-                            }, 350);
+                            }, 650);
                         }
                     }, 100);
                 })();
@@ -467,15 +585,31 @@ public partial class MainWindow : Window
         string fw = payload.TryGetProperty("firmware", out var fwEl) ? fwEl.GetString() ?? "" : "";
         string batL = payload.TryGetProperty("batteryLeft", out var blEl) ? blEl.GetString() ?? "" : "";
         string batR = payload.TryGetProperty("batteryRight", out var brEl) ? brEl.GetString() ?? "" : "";
+        double op1 = payload.TryGetProperty("op1", out var o1El) ? o1El.GetDouble() : -1;
+        double op2 = payload.TryGetProperty("op2", out var o2El) ? o2El.GetDouble() : -1;
+        double op3 = payload.TryGetProperty("op3", out var o3El) ? o3El.GetDouble() : -1;
+        string themeVal = payload.TryGetProperty("themeVal", out var thEl) ? thEl.GetString() ?? "" : "";
+        bool hasCredit = payload.TryGetProperty("hasCredit", out var crEl) && crEl.GetBoolean();
 
         bool hasEqSet = _mockTransport?.ReceivedSppCommands.Any(c => c.Command == 0xF010 && c.Payload.Length > 0 && c.Payload[0] == 3) == true;
         bool hasAncSet = _mockTransport?.ReceivedSppCommands.Any(c => c.Command == 0xF00F) == true;
+        bool hasAncHighSet = _mockTransport?.ReceivedSppCommands.Any(c => c.Command == 0xF00F && c.Payload.Length >= 2 && c.Payload[0] == 0x01 && c.Payload[1] == 0x01) == true;
         bool hasBatteryPill = BatteryPill.Visibility == Visibility.Visible && BatteryText.Text.Contains("85", StringComparison.Ordinal);
+        bool hasCleanCarousel = op1 < 0.05 && op2 < 0.05 && op3 > 0.9;
+        bool hasThemeAndCredit = themeVal == "light" && hasCredit;
+        bool hasFlyoutState = _latestFlyoutState.IsConnected &&
+                              _latestFlyoutState.Battery.Left == 85 &&
+                              _latestFlyoutState.Battery.Right == 90 &&
+                              _latestFlyoutState.Equalizer.Supported &&
+                              _latestFlyoutState.Equalizer.Modes.Count >= 4 &&
+                              _latestFlyoutState.Anc.Supported &&
+                              _latestFlyoutState.Anc.Mode == "on" &&
+                              _latestFlyoutState.Anc.Strength == "high";
 
         if (fw != "1.0.1.54" || !batL.Contains("85", StringComparison.Ordinal) || !batR.Contains("90", StringComparison.Ordinal) ||
-            !hasEqSet || !hasAncSet || !hasBatteryPill)
+            !hasEqSet || !hasAncSet || !hasAncHighSet || !hasBatteryPill || !hasCleanCarousel || !hasThemeAndCredit || !hasFlyoutState)
         {
-            _smokeErrors.Add($"MockBT checks failed: fw={fw}, batL={batL}, batR={batR}, hasEqSet={hasEqSet}, hasAncSet={hasAncSet}, hasBatteryPill={hasBatteryPill}");
+            _smokeErrors.Add($"MockBT checks failed: fw={fw}, batL={batL}, batR={batR}, hasEqSet={hasEqSet}, hasAncSet={hasAncSet}, hasAncHighSet={hasAncHighSet}, hasBatteryPill={hasBatteryPill}, carousel=({op1},{op2},{op3}), theme={themeVal}, credit={hasCredit}, hasFlyoutState={hasFlyoutState}");
             Environment.ExitCode = 1;
             ForceExit();
             return;
@@ -520,6 +654,7 @@ public partial class MainWindow : Window
 
         string path = uri.AbsolutePath.Trim('/');
         bool isHome = string.IsNullOrEmpty(path) || string.Equals(path, "index.html", StringComparison.OrdinalIgnoreCase);
+        _isOnHomeHub = isHome;
 
         HomeButton.Visibility = isHome ? Visibility.Collapsed : Visibility.Visible;
         ContextText.Text = isHome ? "Connection Hub" : path.Replace("MainControl_", "Device · ", StringComparison.OrdinalIgnoreCase);
@@ -529,7 +664,19 @@ public partial class MainWindow : Window
             BatteryPill.Visibility = Visibility.Collapsed;
             BatteryText.Text = "";
             _trayIcon?.UpdateStatus("Disconnected");
+            _latestFlyoutState = FlyoutState.Disconnected;
+            _flyoutWindow?.UpdateState(FlyoutState.Disconnected);
         }
+    }
+
+    private async Task DispatchFlyoutCommandAsync(object command)
+    {
+        if (WebView.CoreWebView2 is null)
+        {
+            return;
+        }
+        string json = JsonSerializer.Serialize(command);
+        await WebView.CoreWebView2.ExecuteScriptAsync($"window.earDesktop?.executeFlyoutCommand({json});");
     }
 
     private static bool IsVirtualOriginUri(string uri)
@@ -587,7 +734,161 @@ public partial class MainWindow : Window
 
     private void HomeButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!string.IsNullOrWhiteSpace(_activeBluetoothAddress))
+        {
+            _suppressedAutoConnectAddresses.Add(_activeBluetoothAddress);
+        }
         WebView.CoreWebView2?.Navigate($"{BluetoothProtocolConstants.VirtualOrigin}/index.html");
+    }
+
+    private string BuildRememberedDevicesJson()
+    {
+        var dto = _settings.RememberedDevices
+            .OrderByDescending(d => d.LastConnectedUtc)
+            .Select(d => new
+            {
+                bluetoothAddress = d.BluetoothAddress,
+                deviceName = d.DeviceName,
+                sku = d.Sku,
+                modelBase = d.ModelBase,
+                modelJson = d.ModelJson
+            });
+        return JsonSerializer.Serialize(dto);
+    }
+
+    private void HandleDeviceRecognized(JsonElement root)
+    {
+        if (_mockBtTestMode || _smokeTestMode)
+        {
+            return;
+        }
+
+        string btAddress = root.TryGetProperty("bluetoothAddress", out var addrEl) ? addrEl.GetString() ?? "" : "";
+        if (string.IsNullOrWhiteSpace(btAddress))
+        {
+            btAddress = _activeBluetoothAddress ?? _settings.LastDeviceAddress ?? "";
+        }
+
+        string deviceName = root.TryGetProperty("deviceName", out var nameEl) ? nameEl.GetString() ?? "" : "";
+        if (string.IsNullOrWhiteSpace(deviceName))
+        {
+            deviceName = _settings.LastDeviceName ?? "";
+        }
+
+        string sku = root.TryGetProperty("sku", out var skuEl) ? skuEl.GetString() ?? "" : "";
+        string modelBase = root.TryGetProperty("modelBase", out var baseEl) ? baseEl.GetString() ?? "" : "";
+        string modelJson = root.TryGetProperty("modelJson", out var mjEl) ? mjEl.GetString() ?? "" : "";
+
+        if (string.IsNullOrWhiteSpace(sku) || string.IsNullOrWhiteSpace(modelJson))
+        {
+            return;
+        }
+
+        _settings.UpsertRememberedDevice(btAddress, deviceName, sku, modelBase, modelJson);
+        AppSettingsStore.Save(_environment, _settings);
+
+        if (WebView.CoreWebView2 is not null)
+        {
+            _ = WebView.CoreWebView2.ExecuteScriptAsync($"window.__earRememberedDevices = {BuildRememberedDevicesJson()};");
+        }
+    }
+
+    private async Task RunAutoConnectMonitorAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                if (!_settings.AutoConnectRemembered ||
+                    _settings.RememberedDevices.Count == 0 ||
+                    !_isOnHomeHub ||
+                    _serialBridge is null ||
+                    _serialBridge.HasOpenPorts ||
+                    _forceExit)
+                {
+                    continue;
+                }
+
+                List<RememberedBluetoothDevice> snapshot = _settings.RememberedDevices
+                    .Where(d => !string.IsNullOrWhiteSpace(d.BluetoothAddress) && !string.IsNullOrWhiteSpace(d.Sku))
+                    .OrderByDescending(d => d.LastConnectedUtc)
+                    .ToList();
+
+                foreach (RememberedBluetoothDevice remembered in snapshot)
+                {
+                    ct.ThrowIfCancellationRequested();
+
+                    BluetoothDeviceChoice? connectedChoice = null;
+                    try
+                    {
+                        connectedChoice = await _serialBridge.FindConnectedDeviceChoiceAsync(remembered.BluetoothAddress, ct);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    if (connectedChoice is null)
+                    {
+                        _suppressedAutoConnectAddresses.Remove(remembered.BluetoothAddress);
+                        _wasConnectedByMonitor[remembered.BluetoothAddress] = false;
+                        continue;
+                    }
+
+                    bool wasConnected = _wasConnectedByMonitor.TryGetValue(remembered.BluetoothAddress, out bool prev) && prev;
+                    _wasConnectedByMonitor[remembered.BluetoothAddress] = true;
+
+                    if (_suppressedAutoConnectAddresses.Contains(remembered.BluetoothAddress))
+                    {
+                        continue;
+                    }
+
+                    if (_autoConnectCooldowns.TryGetValue(remembered.BluetoothAddress, out DateTime lastAttempt) &&
+                        (DateTime.UtcNow - lastAttempt).TotalSeconds < 20)
+                    {
+                        continue;
+                    }
+
+                    // On fresh Bluetooth wake/connect transition, let earbuds finish SPP/A2DP settle first
+                    if (!wasConnected)
+                    {
+                        await Task.Delay(1200, ct);
+                    }
+
+                    if (!_isOnHomeHub || _serialBridge.HasOpenPorts || _forceExit)
+                    {
+                        break;
+                    }
+
+                    _autoConnectCooldowns[remembered.BluetoothAddress] = DateTime.UtcNow;
+
+                    await Dispatcher.InvokeAsync(async () =>
+                    {
+                        if (!_isOnHomeHub || _serialBridge is null || _serialBridge.HasOpenPorts || WebView.CoreWebView2 is null)
+                        {
+                            return;
+                        }
+
+                        _serialBridge.AuthorizeDeviceChoice(connectedChoice);
+                        string payloadJson = JsonSerializer.Serialize(new
+                        {
+                            bluetoothAddress = connectedChoice.BluetoothAddress,
+                            deviceName = string.IsNullOrWhiteSpace(connectedChoice.DeviceName) ? remembered.DeviceName : connectedChoice.DeviceName,
+                            sku = remembered.Sku,
+                            modelJson = remembered.ModelJson
+                        });
+                        await WebView.CoreWebView2.ExecuteScriptAsync($"window.earDesktopAutoConnect?.({payloadJson});");
+                    });
+
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal shutdown
+        }
     }
 
     private void BluetoothSettingsButton_Click(object sender, RoutedEventArgs e)
@@ -600,13 +901,61 @@ public partial class MainWindow : Window
         WebView.CoreWebView2?.Reload();
     }
 
-    private void SettingsButton_Click(object sender, RoutedEventArgs e)
+    private void ThemeToggleButton_Click(object sender, RoutedEventArgs e) => ToggleThemeAndPersist();
+
+    private void ToggleThemeAndPersist()
     {
-        var dialog = new SettingsDialog(_environment, _settings, _diagnostics)
+        bool nextLight = !_settings.IsLightTheme;
+        _settings.Theme = nextLight ? "light" : "dark";
+        AppSettingsStore.Save(_environment, _settings);
+        ApplyTheme(nextLight, animate: true);
+    }
+
+    private void ApplyTheme(bool isLight, bool animate)
+    {
+        AppThemeService.ApplyApplicationBrushes(isLight, animate);
+        AppThemeService.CrossFadeIconPair(TitleBarDarkLogo, TitleBarLightLogo, isLight, animate);
+        NativeWindowChrome.ApplyThemeFrame(this, isLight);
+
+        if (AppThemeService.LoadEmbeddedPngBitmap(isLight ? "light_mode.png" : "dark_mode.png") is { } windowIcon)
+        {
+            Icon = windowIcon;
+        }
+
+        ThemeToggleIcon.Text = isLight ? "\uE708" : "\uE706";
+        ThemeToggleButton.ToolTip = isLight ? "Switch to Dark Mode" : "Switch to Light Mode";
+
+        WebView.DefaultBackgroundColor = isLight
+            ? System.Drawing.Color.FromArgb(0xF4, 0xF4, 0xF6)
+            : System.Drawing.Color.FromArgb(0x11, 0x11, 0x12);
+
+        _trayIcon?.SetTheme(isLight);
+        _flyoutWindow?.ApplyTheme(isLight, animate);
+
+        string themeName = isLight ? "light" : "dark";
+        if (WebView.CoreWebView2 is not null)
+        {
+            _ = WebView.CoreWebView2.ExecuteScriptAsync($"window.earDesktop?.applyTheme('{themeName}');");
+        }
+    }
+
+    private void SettingsButton_Click(object sender, RoutedEventArgs e) => OpenSettingsDialog();
+
+    private void OpenSettingsDialog()
+    {
+        var dialog = new SettingsDialog(_environment, _settings, _diagnostics, isLight => ApplyTheme(isLight, animate: true))
         {
             Owner = this
         };
-        dialog.ShowDialog();
+        if (dialog.ShowDialog() == true)
+        {
+            ApplyTheme(_settings.IsLightTheme, animate: true);
+        }
+
+        if (WebView.CoreWebView2 is not null)
+        {
+            _ = WebView.CoreWebView2.ExecuteScriptAsync($"window.__earRememberedDevices = {BuildRememberedDevicesJson()};");
+        }
     }
 
     private void DevToolsButton_Click(object sender, RoutedEventArgs e)

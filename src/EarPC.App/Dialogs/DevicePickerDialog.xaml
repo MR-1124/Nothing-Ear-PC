@@ -7,11 +7,11 @@
         WindowStartupLocation="CenterOwner"
         WindowStyle="None"
         ResizeMode="NoResize"
-        Background="#141416"
-        Foreground="#F4F4F5"
+        Background="{DynamicResource ThemeChromeBgBrush}"
+        Foreground="{DynamicResource ThemeTextPrimaryBrush}"
         ShowInTaskbar="False">
 
-    <Border BorderBrush="#2C2C32" BorderThickness="1" Background="#141416" Padding="20">
+    <Border BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" Background="{DynamicResource ThemeChromeBgBrush}" Padding="20">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -27,19 +27,19 @@
                                FontFamily="Consolas"
                                FontWeight="Bold"
                                FontSize="13"
-                               Foreground="#FFFFFF" />
+                               Foreground="{DynamicResource ThemeTextPrimaryBrush}" />
                 </StackPanel>
                 <TextBlock Text="Choose a paired Nothing or CMF audio device to connect."
                            FontSize="12"
-                           Foreground="#A1A1AA"
+                           Foreground="{DynamicResource ThemeTextMutedBrush}"
                            Margin="0,6,0,0" />
             </StackPanel>
 
             <!-- Device List / Empty State -->
             <Grid Grid.Row="1" Margin="0,0,0,16">
                 <ListBox x:Name="DevicesListBox"
-                         Background="#1A1A1E"
-                         BorderBrush="#27272C"
+                         Background="{DynamicResource ThemeCardBgBrush}"
+                         BorderBrush="{DynamicResource ThemeBorderBrush}"
                          BorderThickness="1"
                          Padding="6"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -55,8 +55,8 @@
                                 <Setter.Value>
                                     <ControlTemplate TargetType="ListBoxItem">
                                         <Border x:Name="ItemBorder"
-                                                Background="#202025"
-                                                BorderBrush="#2C2C33"
+                                                Background="{DynamicResource ThemeElevatedBgBrush}"
+                                                BorderBrush="{DynamicResource ThemeBorderBrush}"
                                                 BorderThickness="1"
                                                 CornerRadius="10"
                                                 Padding="12,10">
@@ -64,11 +64,11 @@
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="ItemBorder" Property="Background" Value="#26262D" />
-                                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#3F3F46" />
+                                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource ThemeHoverBgBrush}" />
+                                                <Setter TargetName="ItemBorder" Property="BorderBrush" Value="{DynamicResource ThemeStrongBorderBrush}" />
                                             </Trigger>
                                             <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="ItemBorder" Property="Background" Value="#291A1C" />
+                                                <Setter TargetName="ItemBorder" Property="Background" Value="{DynamicResource ThemeSelectedItemBgBrush}" />
                                                 <Setter TargetName="ItemBorder" Property="BorderBrush" Value="#D71921" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
@@ -88,11 +88,11 @@
                                     <TextBlock Text="{Binding DeviceName}"
                                                FontSize="13.5"
                                                FontWeight="SemiBold"
-                                               Foreground="#F4F4F5" />
+                                               Foreground="{DynamicResource ThemeTextPrimaryBrush}" />
                                     <TextBlock Text="{Binding BluetoothAddress}"
                                                FontFamily="Consolas"
                                                FontSize="11"
-                                               Foreground="#A1A1AA"
+                                               Foreground="{DynamicResource ThemeTextMutedBrush}"
                                                Margin="0,2,0,0" />
                                 </StackPanel>
                                 <Border Grid.Column="1"
@@ -113,8 +113,8 @@
                 </ListBox>
 
                 <Border x:Name="EmptyStatePanel"
-                        Background="#1A1A1E"
-                        BorderBrush="#27272C"
+                        Background="{DynamicResource ThemeCardBgBrush}"
+                        BorderBrush="{DynamicResource ThemeBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="10"
                         Padding="20"
@@ -123,19 +123,19 @@
                         <TextBlock Text="No compatible devices found"
                                    FontSize="14"
                                    FontWeight="SemiBold"
-                                   Foreground="#F4F4F5"
+                                   Foreground="{DynamicResource ThemeTextPrimaryBrush}"
                                    HorizontalAlignment="Center" />
                         <TextBlock Text="Pair your Nothing or CMF device in Windows Bluetooth Settings, make sure the earbuds are out of the case, then click Refresh."
                                    TextWrapping="Wrap"
                                    TextAlignment="Center"
                                    FontSize="12"
-                                   Foreground="#A1A1AA"
+                                   Foreground="{DynamicResource ThemeTextMutedBrush}"
                                    Margin="0,8,0,14" />
                         <Button Style="{StaticResource TitleBarActionButtonStyle}"
                                 Content="Open Windows Bluetooth Settings"
                                 Padding="14,6"
-                                Background="#26262C"
-                                Foreground="#FFFFFF"
+                                Background="{DynamicResource ThemeElevatedBgBrush}"
+                                Foreground="{DynamicResource ThemeTextPrimaryBrush}"
                                 HorizontalAlignment="Center"
                                 Click="OpenBluetoothSettings_Click" />
                     </StackPanel>
@@ -155,7 +155,7 @@
                         Grid.Column="0"
                         Style="{StaticResource TitleBarActionButtonStyle}"
                         Content="Refresh"
-                        Background="#202025"
+                        Background="{DynamicResource ThemeElevatedBgBrush}"
                         Padding="14,0"
                         Height="34"
                         Click="RefreshButton_Click" />
@@ -163,7 +163,7 @@
                 <Button Grid.Column="2"
                         Style="{StaticResource TitleBarActionButtonStyle}"
                         Content="Cancel"
-                        Background="#202025"
+                        Background="{DynamicResource ThemeElevatedBgBrush}"
                         Padding="16,0"
                         Height="34"
                         Margin="0,0,8,0"
@@ -180,8 +180,8 @@
                         Click="ConnectButton_Click">
                     <Button.Style>
                         <Style TargetType="Button">
-                            <Setter Property="Background" Value="#FFFFFF" />
-                            <Setter Property="Foreground" Value="#09090B" />
+                            <Setter Property="Background" Value="{DynamicResource ThemeAccentBtnBgBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource ThemeAccentBtnFgBrush}" />
                             <Setter Property="Template">
                                 <Setter.Value>
                                     <ControlTemplate TargetType="Button">
@@ -197,8 +197,8 @@
                                                 <Setter Property="Foreground" Value="#FFFFFF" />
                                             </Trigger>
                                             <Trigger Property="IsEnabled" Value="False">
-                                                <Setter TargetName="Bd" Property="Background" Value="#27272A" />
-                                                <Setter Property="Foreground" Value="#71717A" />
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeElevatedBgBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource ThemeTextMutedBrush}" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>

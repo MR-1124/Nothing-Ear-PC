@@ -2,8 +2,8 @@
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
 
   <Package Name="Nothing Ear (PC)"
-           Manufacturer="Radiance Project Community Build"
-           Version="1.0.0.0"
+           Manufacturer="MR-1124"
+           Version="1.1.0.0"
            UpgradeCode="E9C43D8A-9B11-4E9B-8A12-4A742B917A10"
            Scope="perMachine">
 

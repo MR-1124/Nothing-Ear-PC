@@ -11,6 +11,7 @@ public partial class App : System.Windows.Application
     public bool DebugMode { get; private set; }
     public bool SmokeTestMode { get; private set; }
     public bool MockBluetoothTestMode { get; private set; }
+    public bool StartMinimizedToTray { get; private set; }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -27,6 +28,7 @@ public partial class App : System.Windows.Application
         DebugMode = e.Args.Any(a => string.Equals(a, "--debug", StringComparison.OrdinalIgnoreCase));
         SmokeTestMode = e.Args.Any(a => string.Equals(a, "--smoke-test", StringComparison.OrdinalIgnoreCase));
         MockBluetoothTestMode = e.Args.Any(a => string.Equals(a, "--mock-bt-test", StringComparison.OrdinalIgnoreCase));
+        StartMinimizedToTray = e.Args.Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase));
 
         bool automatedTest = SmokeTestMode || MockBluetoothTestMode;
         if (!automatedTest)
@@ -41,9 +43,21 @@ public partial class App : System.Windows.Application
             }
         }
 
-        var window = new MainWindow(EnvironmentConfig, DebugMode, SmokeTestMode, MockBluetoothTestMode);
+        var window = new MainWindow(EnvironmentConfig, DebugMode, SmokeTestMode, MockBluetoothTestMode, StartMinimizedToTray);
         MainWindow = window;
-        window.Show();
+
+        if (StartMinimizedToTray && !automatedTest)
+        {
+            window.ShowActivated = false;
+            window.ShowInTaskbar = false;
+            window.WindowState = WindowState.Minimized;
+            window.Show();
+            window.Hide();
+        }
+        else
+        {
+            window.Show();
+        }
 
         _singleInstance?.StartListening(() =>
         {

@@ -3,15 +3,15 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Settings &amp; Diagnostics"
         Width="560"
-        Height="560"
+        Height="670"
         WindowStartupLocation="CenterOwner"
         WindowStyle="None"
         ResizeMode="NoResize"
-        Background="#141416"
-        Foreground="#F4F4F5"
+        Background="{DynamicResource ThemeChromeBgBrush}"
+        Foreground="{DynamicResource ThemeTextPrimaryBrush}"
         ShowInTaskbar="False">
 
-    <Border BorderBrush="#2C2C32" BorderThickness="1" Background="#141416" Padding="20">
+    <Border BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" Background="{DynamicResource ThemeChromeBgBrush}" Padding="20">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -28,7 +28,7 @@
                                FontFamily="Consolas"
                                FontWeight="Bold"
                                FontSize="13"
-                               Foreground="#FFFFFF" />
+                               Foreground="{DynamicResource ThemeTextPrimaryBrush}" />
                 </StackPanel>
                 <Button HorizontalAlignment="Right"
                         Style="{StaticResource TitleBarActionButtonStyle}"
@@ -38,39 +38,73 @@
 
             <!-- Preferences & Storage -->
             <StackPanel Grid.Row="1" Margin="0,0,0,14">
-                <Border Background="#1A1A1E" BorderBrush="#27272C" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,10">
+                <Border Background="{DynamicResource ThemeCardBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <TextBlock Text="APPEARANCE" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource ThemeTextMutedBrush}" Margin="0,0,0,3" />
+                            <TextBlock Text="Choose Light or Dark theme for app and system tray panel" FontSize="12" Foreground="{DynamicResource ThemeTextSecondaryBrush}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <RadioButton x:Name="DarkModeRadio"
+                                         Content="Dark"
+                                         GroupName="AppThemeGroup"
+                                         Foreground="{DynamicResource ThemeTextPrimaryBrush}"
+                                         Margin="0,0,14,0"
+                                         Checked="ThemeRadio_Checked" />
+                            <RadioButton x:Name="LightModeRadio"
+                                         Content="Light"
+                                         GroupName="AppThemeGroup"
+                                         Foreground="{DynamicResource ThemeTextPrimaryBrush}"
+                                         Checked="ThemeRadio_Checked" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <Border Background="{DynamicResource ThemeCardBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="14" Margin="0,0,0,10">
                     <StackPanel>
-                        <TextBlock Text="DESKTOP &amp; TRAY" FontFamily="Consolas" FontSize="11" Foreground="#A1A1AA" Margin="0,0,0,8" />
+                        <TextBlock Text="STARTUP &amp; AUTO-CONNECT" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource ThemeTextMutedBrush}" Margin="0,0,0,8" />
+                        <CheckBox x:Name="StartWithWindowsCheck"
+                                  Content="Start Nothing Ear (PC) automatically when Windows starts"
+                                  Foreground="{DynamicResource ThemeTextPrimaryBrush}"
+                                  Margin="0,0,0,6" />
+                        <CheckBox x:Name="AutoConnectCheck"
+                                  Content="Auto-connect in background when remembered earbuds connect to Windows"
+                                  Foreground="{DynamicResource ThemeTextPrimaryBrush}"
+                                  Margin="0,0,0,6" />
                         <CheckBox x:Name="CloseToTrayCheck"
                                   Content="Minimize to System Tray when closing window"
-                                  Foreground="#F4F4F5"
+                                  Foreground="{DynamicResource ThemeTextPrimaryBrush}"
                                   Margin="0,0,0,6" />
                         <CheckBox x:Name="MinimizeToTrayCheck"
                                   Content="Hide taskbar button when minimized"
-                                  Foreground="#F4F4F5" />
+                                  Foreground="{DynamicResource ThemeTextPrimaryBrush}" />
                     </StackPanel>
                 </Border>
 
-                <Border Background="#1A1A1E" BorderBrush="#27272C" BorderThickness="1" CornerRadius="10" Padding="14">
+                <Border Background="{DynamicResource ThemeCardBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="14">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="ENVIRONMENT &amp; REMEMBERED DEVICE" FontFamily="Consolas" FontSize="11" Foreground="#A1A1AA" Margin="0,0,0,4" />
-                            <TextBlock x:Name="StorageSummaryText" FontSize="12" Foreground="#D4D4D8" TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="RememberedDeviceText" FontSize="12" Foreground="#A1A1AA" Margin="0,4,0,0" />
+                            <TextBlock Text="ENVIRONMENT &amp; REMEMBERED DEVICE" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource ThemeTextMutedBrush}" Margin="0,0,0,4" />
+                            <TextBlock x:Name="StorageSummaryText" FontSize="12" Foreground="{DynamicResource ThemeTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="RememberedDeviceText" FontSize="12" Foreground="{DynamicResource ThemeTextMutedBrush}" Margin="0,4,0,0" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Style="{StaticResource TitleBarActionButtonStyle}"
                                     Content="Data Folder"
-                                    Background="#242429"
+                                    Background="{DynamicResource ThemeElevatedBgBrush}"
                                     Click="OpenDataFolder_Click" />
                             <Button x:Name="ForgetDeviceButton"
                                     Style="{StaticResource TitleBarActionButtonStyle}"
                                     Content="Forget"
-                                    Background="#242429"
+                                    Background="{DynamicResource ThemeElevatedBgBrush}"
                                     Click="ForgetDevice_Click" />
                         </StackPanel>
                     </Grid>
@@ -78,14 +112,14 @@
             </StackPanel>
 
             <!-- Packet Diagnostics Log -->
-            <Border Grid.Row="2" Background="#1A1A1E" BorderBrush="#27272C" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,14">
+            <Border Grid.Row="2" Background="{DynamicResource ThemeCardBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="12" Margin="0,0,0,14">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <Grid Grid.Row="0" Margin="0,0,0,8">
-                        <TextBlock Text="BLUETOOTH PACKET LOG" FontFamily="Consolas" FontSize="11" Foreground="#A1A1AA" VerticalAlignment="Center" />
+                        <TextBlock Text="BLUETOOTH PACKET LOG" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource ThemeTextMutedBrush}" VerticalAlignment="Center" />
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button Style="{StaticResource TitleBarActionButtonStyle}" Content="Refresh" Click="RefreshLog_Click" />
                             <Button Style="{StaticResource TitleBarActionButtonStyle}" Content="Copy" Click="CopyLog_Click" />
@@ -98,9 +132,9 @@
                              AcceptsReturn="True"
                              VerticalScrollBarVisibility="Auto"
                              HorizontalScrollBarVisibility="Auto"
-                             Background="#111113"
-                             Foreground="#D4D4D8"
-                             BorderBrush="#27272C"
+                             Background="{DynamicResource ThemeInputBgBrush}"
+                             Foreground="{DynamicResource ThemeTextSecondaryBrush}"
+                             BorderBrush="{DynamicResource ThemeBorderBrush}"
                              BorderThickness="1"
                              FontFamily="Consolas"
                              FontSize="11"
@@ -109,16 +143,25 @@
             </Border>
 
             <!-- Save Footer -->
-            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Style="{StaticResource TitleBarActionButtonStyle}"
-                        Content="Save &amp; Close"
-                        Background="#FFFFFF"
-                        Foreground="#09090B"
-                        FontWeight="SemiBold"
-                        Padding="18,0"
-                        Height="34"
-                        Click="SaveButton_Click" />
-            </StackPanel>
+            <Grid Grid.Row="3">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+                    <TextBlock Text="Developed with " FontSize="11.5" Foreground="{DynamicResource ThemeTextMutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="&#x2665;" FontSize="11.5" Foreground="#D71921" VerticalAlignment="Center" />
+                    <TextBlock Text=" by " FontSize="11.5" Foreground="{DynamicResource ThemeTextMutedBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="MR-1124" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimaryBrush}" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Style="{StaticResource TitleBarActionButtonStyle}"
+                            Content="Save &amp; Close"
+                            Background="{DynamicResource ThemeAccentBtnBgBrush}"
+                            Foreground="{DynamicResource ThemeAccentBtnFgBrush}"
+                            FontWeight="SemiBold"
+                            Padding="18,0"
+                            Height="34"
+                            Click="SaveButton_Click" />
+                </StackPanel>
+            </Grid>
         </Grid>
     </Border>
 </Window>

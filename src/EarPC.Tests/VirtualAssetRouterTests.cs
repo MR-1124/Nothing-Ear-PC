@@ -51,8 +51,15 @@ public sealed class VirtualAssetRouterTests
         Assert.Contains("scan_button-c", html, StringComparison.Ordinal);
         Assert.Contains("desktop-theme.css", html, StringComparison.Ordinal);
         Assert.Contains("desktop-shell.js", html, StringComparison.Ordinal);
+        Assert.Contains("MR-1124", html, StringComparison.Ordinal);
+        Assert.Contains("connection-error-box", html, StringComparison.Ordinal);
+        Assert.Contains("readWithTimeout", html, StringComparison.Ordinal);
+        Assert.Contains("earDesktopAutoConnect", html, StringComparison.Ordinal);
+        Assert.Contains("findModelByDeviceName", html, StringComparison.Ordinal);
+        Assert.Contains("findRememberedDeviceModel", html, StringComparison.Ordinal);
         Assert.Contains("https://github.com/MR-1124/Nothing-Ear-PC/issues", html, StringComparison.Ordinal);
         Assert.Contains("https://buymeacoffee.com/mr1124", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("ear-web", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("discord.gg", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("ko-fi.com", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("max-height: 500px", html, StringComparison.OrdinalIgnoreCase);
@@ -99,6 +106,10 @@ public sealed class VirtualAssetRouterTests
     [InlineData("/assets/b171_black_duo.webp", "image/webp")]
     [InlineData("/fonts/ndot_55.otf", "font/otf")]
     [InlineData("/icons/256x256.png", "image/png")]
+    [InlineData("/icons/16x16.png", "image/png")]
+    [InlineData("/icons/dark_mode.png", "image/png")]
+    [InlineData("/icons/light_mode.png", "image/png")]
+    [InlineData("/icons/transparent.png", "image/png")]
     [InlineData("/sw.js", "application/javascript; charset=utf-8")]
     public void CoreStaticAssets_ResolveWithExpectedMimeTypes(string path, string expectedMime)
     {

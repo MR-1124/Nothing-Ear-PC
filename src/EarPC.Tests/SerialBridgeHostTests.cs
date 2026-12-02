@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO;
 using System.Text;
 using System.Text.Json;
 using EarPC.Bluetooth;
@@ -13,6 +14,27 @@ public sealed class SerialBridgeHostTests
     {
         string formatted = WinRtRfcommTransport.FormatBluetoothAddress(0xAABBCC112233UL);
         Assert.Equal("AA:BB:CC:11:22:33", formatted);
+        Assert.True(WinRtRfcommTransport.TryParseBluetoothAddress(formatted, out ulong parsed));
+        Assert.Equal(0xAABBCC112233UL, parsed);
+    }
+
+    [Fact]
+    public async Task FindConnectedDeviceChoiceAsync_FindsAndAuthorizesRememberedDevice()
+    {
+        var transport = new MockNothingBluetoothTransport(deviceName: "CMF Buds 2", bluetoothAddress: "3C:B0:ED:F2:D0:A4");
+        var picker = new FixedChoicePicker(selectFirst: false);
+        var messenger = new RecordingMessenger();
+        await using var bridge = new SerialBridgeHost(transport, picker, messenger);
+
+        Assert.False(bridge.HasOpenPorts);
+        BluetoothDeviceChoice? found = await bridge.FindConnectedDeviceChoiceAsync("3C:B0:ED:F2:D0:A4");
+        Assert.NotNull(found);
+        Assert.True(found.IsConnected);
+        Assert.Equal(2, found.Ports.Count);
+
+        bridge.AuthorizeDeviceChoice(found);
+        Assert.Equal(2, bridge.AuthorizedPorts.Count);
+        Assert.Null(await bridge.FindConnectedDeviceChoiceAsync("11:11:11:11:11:11"));
     }
 
     [Fact]
@@ -156,6 +178,57 @@ public sealed class SerialBridgeHostTests
         // 4. Forget port removes authorization
         await bridge.HandleWebMessageAsync(JsonSerializer.Serialize(new { type = "serial:forget", reqId = "r7", portId = sppPortId }));
         Assert.DoesNotContain(bridge.AuthorizedPorts, p => p.PortId == sppPortId);
+    }
+
+    [Fact]
+    public async Task OpenAsyncFailure_EmitsErrorEventAndDiagnosticsEntry()
+    {
+        var transport = new FailingOpenTransport();
+        var picker = new FixedChoicePicker(selectFirst: true);
+        var messenger = new RecordingMessenger();
+        await using var bridge = new SerialBridgeHost(transport, picker, messenger);
+
+        string? capturedError = null;
+        bridge.ErrorOccurred += err => capturedError = err;
+
+        await bridge.HandleWebMessageAsync(JsonSerializer.Serialize(new
+        {
+            type = "serial:requestPort",
+            reqId = "r1",
+            filterServiceClassIds = new[] { BluetoothProtocolConstants.NothingSppServiceUuid.ToString("D") }
+        }));
+
+        string portId = bridge.AuthorizedPorts.Single().PortId;
+        await bridge.HandleWebMessageAsync(JsonSerializer.Serialize(new { type = "serial:open", reqId = "r2", portId }));
+
+        Assert.NotNull(capturedError);
+        Assert.Contains("busy", capturedError, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(bridge.Diagnostics.Snapshot(), d => d.Direction == "ERR");
+    }
+
+    private sealed class FailingOpenTransport : IBluetoothSerialTransport
+    {
+        public Task<IReadOnlyList<BluetoothPortDescriptor>> DiscoverPairedPortsAsync(
+            IReadOnlyCollection<Guid> serviceClassIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<BluetoothPortDescriptor>>(
+            [
+                new BluetoothPortDescriptor("FAIL_PORT", "DEV_1", "CMF Buds 2", "11:22:33:44:55:66", BluetoothProtocolConstants.NothingSppServiceUuid, true)
+            ]);
+
+        public Task<IBluetoothSerialPort> CreatePortAsync(BluetoothPortDescriptor descriptor, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IBluetoothSerialPort>(new FailingPort(descriptor));
+
+        private sealed class FailingPort(BluetoothPortDescriptor descriptor) : IBluetoothSerialPort
+        {
+            public BluetoothPortDescriptor Descriptor { get; } = descriptor;
+            public bool IsOpen => false;
+            public Task OpenAsync(CancellationToken cancellationToken = default) => throw new IOException("Bluetooth RFCOMM channel is busy.");
+            public Task<int> ReadAsync(byte[] buffer, CancellationToken cancellationToken = default) => Task.FromResult(0);
+            public Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default) => Task.CompletedTask;
+            public Task CloseAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 
     private sealed class FixedChoicePicker : IDevicePicker

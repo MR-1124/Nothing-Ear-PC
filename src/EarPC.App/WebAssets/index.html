@@ -6,12 +6,75 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Nothing Ear (PC)</title>
     <link rel="icon" href="./icons/16x16.png" />
+    <script>
+        if (window.__earInitialTheme) {
+            document.documentElement.dataset.theme = window.__earInitialTheme;
+        }
+    </script>
     <link href="./global.css" rel="stylesheet" />
     <link href="./desktop-theme.css" rel="stylesheet" />
     <script src="./desktop-shell.js"></script>
     <script src="./js/nothing_connected.js"></script>
     <script src="./js/control.js"></script>
     <style>
+        :root {
+            --hub-card-bg: rgba(24, 24, 27, 0.88);
+            --hub-card-border: rgba(255, 255, 255, 0.08);
+            --hub-card-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+            --hub-title: #ffffff;
+            --hub-text: #f4f4f5;
+            --hub-text-sub: #a1a1aa;
+            --hub-text-muted: #71717a;
+            --hub-chip-bg: rgba(255, 255, 255, 0.04);
+            --hub-chip-border: rgba(255, 255, 255, 0.09);
+            --hub-chip-fg: #d4d4d8;
+            --hub-cta-bg: #ffffff;
+            --hub-cta-fg: #09090b;
+            --hub-sec-bg: rgba(255, 255, 255, 0.04);
+            --hub-sec-hover: rgba(255, 255, 255, 0.09);
+            --hub-sec-border: rgba(255, 255, 255, 0.1);
+            --hub-sec-fg: #e4e4e7;
+            --hub-step-bg: rgba(255, 255, 255, 0.07);
+            --hub-step-fg: #ffffff;
+            --hub-input-bg: rgba(9, 9, 11, 0.7);
+            --hub-dev-bg: rgba(255, 255, 255, 0.03);
+            --hub-dev-hover: rgba(255, 255, 255, 0.06);
+            --hub-dev-border: rgba(255, 255, 255, 0.06);
+            --hub-dev-hover-border: rgba(255, 255, 255, 0.16);
+            --hub-ring-border: rgba(255, 255, 255, 0.2);
+            --hub-ring-glow: radial-gradient(circle, rgba(255, 255, 255, 0.04), transparent 70%);
+            --hub-banner-fg: #fca5a5;
+        }
+
+        html[data-theme="light"] {
+            --hub-card-bg: rgba(255, 255, 255, 0.92);
+            --hub-card-border: rgba(24, 24, 27, 0.09);
+            --hub-card-shadow: 0 18px 42px rgba(15, 23, 42, 0.08);
+            --hub-title: #18181b;
+            --hub-text: #18181b;
+            --hub-text-sub: #52525b;
+            --hub-text-muted: #52525b;
+            --hub-chip-bg: rgba(24, 24, 27, 0.04);
+            --hub-chip-border: rgba(24, 24, 27, 0.1);
+            --hub-chip-fg: #27272a;
+            --hub-cta-bg: #18181b;
+            --hub-cta-fg: #ffffff;
+            --hub-sec-bg: rgba(24, 24, 27, 0.04);
+            --hub-sec-hover: rgba(24, 24, 27, 0.09);
+            --hub-sec-border: rgba(24, 24, 27, 0.12);
+            --hub-sec-fg: #27272a;
+            --hub-step-bg: rgba(24, 24, 27, 0.08);
+            --hub-step-fg: #18181b;
+            --hub-input-bg: #f4f4f5;
+            --hub-dev-bg: rgba(24, 24, 27, 0.03);
+            --hub-dev-hover: rgba(24, 24, 27, 0.06);
+            --hub-dev-border: rgba(24, 24, 27, 0.08);
+            --hub-dev-hover-border: rgba(24, 24, 27, 0.2);
+            --hub-ring-border: rgba(24, 24, 27, 0.18);
+            --hub-ring-glow: radial-gradient(circle, rgba(24, 24, 27, 0.04), transparent 70%);
+            --hub-banner-fg: #991b1b;
+        }
+
         .hub-shell {
             height: 100vh;
             width: 100%;
@@ -32,7 +95,7 @@
             align-self: center;
             background: rgba(215, 25, 33, 0.14);
             border: 1px solid rgba(215, 25, 33, 0.45);
-            color: #fca5a5;
+            color: var(--hub-banner-fg);
             padding: 8px 16px;
             border-radius: 9999px;
             font-size: 12.5px;
@@ -68,11 +131,12 @@
         }
 
         .glass-card {
-            background: rgba(24, 24, 27, 0.88);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: var(--hub-card-bg);
+            border: 1px solid var(--hub-card-border);
             border-radius: 20px;
             backdrop-filter: blur(16px);
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+            box-shadow: var(--hub-card-shadow);
+            transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
         }
 
         .connect-panel {
@@ -94,34 +158,59 @@
             width: 108px;
             height: 108px;
             border-radius: 9999px;
-            border: 1px dashed rgba(255, 255, 255, 0.2);
+            border: 1px dashed var(--hub-ring-border);
             display: flex;
             align-items: center;
             justify-content: center;
             margin-bottom: 16px;
             position: relative;
-            background: radial-gradient(circle, rgba(255, 255, 255, 0.04), transparent 70%);
+            background: var(--hub-ring-glow);
+            transition: border-color 0.25s ease, background 0.25s ease;
         }
 
         .logo-ring img {
-            width: 72px;
-            height: 72px;
+            position: absolute;
+            width: 76px;
+            height: 76px;
             object-fit: contain;
+            transition: opacity 0.28s ease, transform 0.28s ease;
+        }
+
+        .logo-ring img.logo-dark {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .logo-ring img.logo-light {
+            opacity: 0;
+            transform: scale(0.92);
+        }
+
+        html[data-theme="light"] .logo-ring img.logo-dark {
+            opacity: 0;
+            transform: scale(0.92);
+        }
+
+        html[data-theme="light"] .logo-ring img.logo-light {
+            opacity: 1;
+            transform: scale(1);
         }
 
         .brand-title {
             font-family: "Ndot-55", NothingNormal2, sans-serif;
             font-size: 2rem;
             letter-spacing: 0.04em;
-            color: #ffffff;
+            color: var(--hub-title);
             line-height: 1.1;
+            transition: color 0.25s ease;
         }
 
         .brand-subtitle {
             margin-top: 8px;
             font-size: 13px;
-            color: #a1a1aa;
+            color: var(--hub-text-sub);
             line-height: 1.5;
+            transition: color 0.25s ease;
         }
 
         .status-chip {
@@ -129,15 +218,19 @@
             align-items: center;
             gap: 8px;
             padding: 6px 12px;
-            border-radius: 9999px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.09);
+            border-radius: 14px;
+            max-width: 100%;
+            text-align: left;
+            background: var(--hub-chip-bg);
+            border: 1px solid var(--hub-chip-border);
             font-size: 11.5px;
-            color: #d4d4d8;
+            color: var(--hub-chip-fg);
             margin-top: 14px;
+            transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
         }
 
         .status-dot {
+            flex-shrink: 0;
             width: 7px;
             height: 7px;
             border-radius: 9999px;
@@ -164,14 +257,14 @@
             width: 100%;
             padding: 13px 20px;
             border-radius: 9999px;
-            background: #ffffff;
-            color: #09090b;
+            background: var(--hub-cta-bg);
+            color: var(--hub-cta-fg);
             font-weight: 700;
             font-size: 14px;
             text-align: center;
             cursor: pointer;
             border: 1px solid transparent;
-            transition: transform 0.15s ease, background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+            transition: transform 0.15s ease, background-color 0.25s ease, color 0.25s ease, box-shadow 0.2s ease;
         }
 
         #scan_button-c:hover {
@@ -192,18 +285,55 @@
             width: 100%;
             padding: 10px 16px;
             border-radius: 9999px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            color: #e4e4e7;
+            background: var(--hub-sec-bg);
+            border: 1px solid var(--hub-sec-border);
+            color: var(--hub-sec-fg);
             font-size: 12.5px;
             cursor: pointer;
             text-align: center;
-            transition: background-color 0.2s ease, border-color 0.2s ease;
+            transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
         }
 
         .secondary-btn:hover {
-            background: rgba(255, 255, 255, 0.09);
-            border-color: rgba(255, 255, 255, 0.2);
+            background: var(--hub-sec-hover);
+            border-color: var(--hub-dev-hover-border);
+        }
+
+        .error-alert {
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: rgba(215, 25, 33, 0.12);
+            border: 1px solid rgba(215, 25, 33, 0.4);
+            color: var(--hub-banner-fg);
+            font-size: 11.5px;
+            line-height: 1.45;
+            text-align: left;
+        }
+
+        .error-alert-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .error-alert-btn {
+            padding: 4px 10px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 600;
+            background: rgba(215, 25, 33, 0.18);
+            border: 1px solid rgba(215, 25, 33, 0.45);
+            color: inherit;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+
+        .error-alert-btn:hover {
+            background: #d71921;
+            color: #ffffff;
         }
 
         .steps-list {
@@ -211,7 +341,8 @@
             flex-direction: column;
             gap: 10px;
             padding-top: 14px;
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            border-top: 1px solid var(--hub-card-border);
+            transition: border-color 0.25s ease;
         }
 
         .step-item {
@@ -219,8 +350,9 @@
             align-items: flex-start;
             gap: 10px;
             font-size: 12px;
-            color: #a1a1aa;
+            color: var(--hub-text-sub);
             line-height: 1.45;
+            transition: color 0.25s ease;
         }
 
         .step-num {
@@ -228,13 +360,14 @@
             width: 20px;
             height: 20px;
             border-radius: 9999px;
-            background: rgba(255, 255, 255, 0.07);
-            color: #ffffff;
+            background: var(--hub-step-bg);
+            color: var(--hub-step-fg);
             font-family: Consolas, monospace;
             font-size: 11px;
             display: flex;
             align-items: center;
             justify-content: center;
+            transition: background-color 0.25s ease, color 0.25s ease;
         }
 
         .catalog-panel {
@@ -258,7 +391,8 @@
             font-family: "Ndot-55", NothingNormal2, sans-serif;
             font-size: 1.15rem;
             letter-spacing: 0.05em;
-            color: #ffffff;
+            color: var(--hub-title);
+            transition: color 0.25s ease;
         }
 
         .catalog-controls {
@@ -272,30 +406,30 @@
             padding: 5px 12px;
             border-radius: 9999px;
             font-size: 11.5px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.09);
-            color: #a1a1aa;
+            background: var(--hub-sec-bg);
+            border: 1px solid var(--hub-chip-border);
+            color: var(--hub-text-sub);
             cursor: pointer;
-            transition: all 0.15s ease;
+            transition: all 0.2s ease;
         }
 
         .filter-pill.active {
-            background: #ffffff;
-            color: #09090b;
-            border-color: #ffffff;
+            background: var(--hub-cta-bg);
+            color: var(--hub-cta-fg);
+            border-color: var(--hub-cta-bg);
             font-weight: 700;
         }
 
         .search-input {
-            background: rgba(9, 9, 11, 0.7);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: var(--hub-input-bg);
+            border: 1px solid var(--hub-sec-border);
             border-radius: 9999px;
             padding: 6px 14px;
-            color: #f4f4f5;
+            color: var(--hub-text);
             font-size: 12px;
             width: 170px;
             outline: none;
-            transition: border-color 0.15s ease;
+            transition: border-color 0.2s ease, background-color 0.25s ease, color 0.25s ease;
         }
 
         .search-input:focus {
@@ -315,8 +449,8 @@
         }
 
         .device-card {
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.06);
+            background: var(--hub-dev-bg);
+            border: 1px solid var(--hub-dev-border);
             border-radius: 14px;
             padding: 12px 10px;
             min-height: 128px;
@@ -326,12 +460,12 @@
             justify-content: center;
             text-align: center;
             gap: 8px;
-            transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+            transition: border-color 0.2s ease, background-color 0.25s ease, transform 0.15s ease;
         }
 
         .device-card:hover {
-            background: rgba(255, 255, 255, 0.06);
-            border-color: rgba(255, 255, 255, 0.16);
+            background: var(--hub-dev-hover);
+            border-color: var(--hub-dev-hover-border);
             transform: translateY(-2px);
         }
 
@@ -343,16 +477,18 @@
 
         .device-name {
             font-size: 12px;
-            color: #f4f4f5;
+            color: var(--hub-text);
             font-weight: 600;
             line-height: 1.25;
+            transition: color 0.25s ease;
         }
 
         .device-tag {
             font-size: 10px;
-            color: #a1a1aa;
+            color: var(--hub-text-sub);
             text-transform: uppercase;
             letter-spacing: 0.06em;
+            transition: color 0.25s ease;
         }
 
         .hub-footer {
@@ -362,8 +498,13 @@
             justify-content: space-between;
             gap: 12px;
             font-size: 11.5px;
-            color: #71717a;
+            color: var(--hub-text-muted);
             padding: 4px 4px 0;
+            transition: color 0.25s ease;
+        }
+
+        .footer-heart {
+            color: #d71921;
         }
 
         .footer-links {
@@ -373,13 +514,13 @@
         }
 
         .footer-links a {
-            color: #a1a1aa;
+            color: var(--hub-text-sub);
             text-decoration: none;
             transition: color 0.15s ease;
         }
 
         .footer-links a:hover {
-            color: #ffffff;
+            color: var(--hub-title);
         }
     </style>
 </head>
@@ -395,11 +536,12 @@
             <div class="glass-card connect-panel">
                 <div class="brand-lockup">
                     <div class="logo-ring">
-                        <img src="./icons/256x256.png" alt="ear (pc) logo" />
+                        <img class="logo-dark" src="./icons/dark_mode.png" alt="Nothing Ear (PC) logo" />
+                        <img class="logo-light" src="./icons/light_mode.png" alt="Nothing Ear (PC) logo" />
                     </div>
                     <div class="brand-title">ear (pc)</div>
                     <p class="brand-subtitle">
-                        Native Windows control companion for Nothing &amp; CMF audio devices, powered by ear-web.
+                        Native Windows control companion for Nothing &amp; CMF audio devices.
                     </p>
                     <div class="status-chip" id="bridge-status-chip">
                         <span class="status-dot" id="bridge-status-dot"></span>
@@ -414,6 +556,13 @@
                     <button type="button" class="secondary-btn" onclick="openWindowsBluetooth()">
                         Open Windows Bluetooth Settings
                     </button>
+                    <div id="connection-error-box" class="error-alert" role="alert">
+                        <div id="connection-error-text"></div>
+                        <div class="error-alert-actions">
+                            <button type="button" class="error-alert-btn" onclick="openDiagnosticsLog()">Diagnostics Log</button>
+                            <button type="button" class="error-alert-btn" onclick="clearHostConnectionError()">Dismiss</button>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="steps-list">
@@ -449,7 +598,7 @@
         </section>
 
         <footer class="hub-footer">
-            <span>Unofficial companion app · Not affiliated with Nothing Technology Limited.</span>
+            <span>Developed with <span class="footer-heart">&#9829;</span> by <strong style="color: var(--hub-text);">MR-1124</strong> · Unofficial companion app, not affiliated with Nothing Technology Limited.</span>
             <div class="footer-links">
                 <a href="https://github.com/MR-1124/Nothing-Ear-PC/issues" target="_blank" rel="noopener noreferrer">Report Issue</a>
                 <a href="https://buymeacoffee.com/mr1124" target="_blank" rel="noopener noreferrer">Support</a>
@@ -509,13 +658,361 @@
             }
         }
 
+        function openDiagnosticsLog() {
+            if (window.earDesktop && typeof window.earDesktop.openDiagnostics === "function") {
+                window.earDesktop.openDiagnostics();
+            }
+        }
+
+        let isConnecting = false;
+        let hasActiveConnectionError = false;
+
+        function setConnectingState(connecting, statusMessage, buttonLabel) {
+            isConnecting = connecting;
+            const btn = document.getElementById("scan_button-c");
+            const dot = document.getElementById("bridge-status-dot");
+            const text = document.getElementById("bridge-status-text");
+
+            if (btn) {
+                if (connecting) {
+                    btn.classList.add("is-disabled");
+                    btn.textContent = buttonLabel || "Connecting...";
+                } else {
+                    btn.classList.remove("is-disabled");
+                    btn.textContent = buttonLabel || "Connect Device";
+                }
+            }
+
+            if (dot && text && statusMessage) {
+                if (connecting) {
+                    dot.classList.add("pending");
+                } else {
+                    dot.classList.remove("pending");
+                }
+                text.textContent = statusMessage;
+            }
+        }
+
+        window.clearHostConnectionError = function () {
+            hasActiveConnectionError = false;
+            const box = document.getElementById("connection-error-box");
+            const msgEl = document.getElementById("connection-error-text");
+            if (box) box.style.display = "none";
+            if (msgEl) msgEl.textContent = "";
+
+            const dot = document.getElementById("bridge-status-dot");
+            const text = document.getElementById("bridge-status-text");
+            if (dot && text && navigator.serial && !isConnecting) {
+                dot.classList.remove("pending");
+                text.textContent = "Bluetooth Serial Bridge Ready";
+            }
+        };
+
+        window.showHostConnectionError = function (message) {
+            if (!message) {
+                return;
+            }
+            hasActiveConnectionError = true;
+            isConnecting = false;
+
+            const btn = document.getElementById("scan_button-c");
+            if (btn) {
+                btn.classList.remove("is-disabled");
+                btn.textContent = "Connect Device";
+            }
+
+            const dot = document.getElementById("bridge-status-dot");
+            const text = document.getElementById("bridge-status-text");
+            if (dot && text) {
+                dot.classList.add("pending");
+                text.textContent = "Connection failed — see details below";
+            }
+
+            const box = document.getElementById("connection-error-box");
+            const msgEl = document.getElementById("connection-error-text");
+            if (box && msgEl) {
+                msgEl.textContent = message;
+                box.style.display = "flex";
+            }
+        };
+
+        async function readWithTimeout(reader, timeoutMs) {
+            let timerId = null;
+            try {
+                return await Promise.race([
+                    reader.read(),
+                    new Promise((_, reject) => {
+                        timerId = setTimeout(() => {
+                            reject(new Error("FASTPAIR_TIMEOUT"));
+                        }, timeoutMs);
+                    })
+                ]);
+            } finally {
+                if (timerId !== null) {
+                    clearTimeout(timerId);
+                }
+            }
+        }
+
+        function findRememberedDeviceModel(bluetoothAddress, deviceName) {
+            const list = Array.isArray(window.__earRememberedDevices) ? window.__earRememberedDevices : [];
+            const normMac = (bluetoothAddress || "").trim().toLowerCase();
+            const normName = (deviceName || "").trim().toLowerCase();
+
+            let match = normMac
+                ? list.find(d => (d.bluetoothAddress || "").trim().toLowerCase() === normMac)
+                : null;
+            if (!match && normName) {
+                match = list.find(d => (d.deviceName || "").trim().toLowerCase() === normName);
+            }
+            if (!match || !match.sku) {
+                return null;
+            }
+
+            try {
+                const parsed = match.modelJson ? JSON.parse(match.modelJson) : null;
+                const model = parsed || (typeof getModelFromFastpair === "function" ? getModelFromFastpair(match.sku) : null);
+                return model ? { sku: match.sku, model } : null;
+            } catch (_) {
+                return null;
+            }
+        }
+
+        function findModelByDeviceName(deviceName) {
+            if (!deviceName || typeof FASTPAIR_MODELS === "undefined") {
+                return null;
+            }
+            const raw = deviceName.trim().toLowerCase();
+            const stripBrand = s => s.replace(/^(nothing|cmf)\s+/i, "").trim().toLowerCase();
+            const strippedInput = stripBrand(raw);
+
+            const entries = Object.entries(FASTPAIR_MODELS);
+            for (const [sku, model] of entries) {
+                if ((model.name || "").trim().toLowerCase() === raw) {
+                    return { sku, model };
+                }
+            }
+            for (const [sku, model] of entries) {
+                if (stripBrand(model.name || "") === strippedInput) {
+                    return { sku, model };
+                }
+            }
+            return null;
+        }
+
+        function persistAndReportRecognition(btAddress, btName, sku, modelInfo) {
+            try {
+                localStorage.setItem("btAddress", btAddress || "");
+                localStorage.setItem("btDeviceName", btName || modelInfo.name || "");
+                localStorage.setItem("model", JSON.stringify(modelInfo));
+                localStorage.setItem("sku", sku);
+            } catch (_) { }
+
+            if (window.chrome && window.chrome.webview) {
+                window.chrome.webview.postMessage({
+                    type: "deviceRecognized",
+                    bluetoothAddress: btAddress || "",
+                    deviceName: btName || modelInfo.name || "",
+                    sku: sku || "",
+                    modelBase: modelInfo.base || "",
+                    modelJson: JSON.stringify(modelInfo)
+                });
+            }
+        }
+
+        window.earDesktopAutoConnect = function (info) {
+            if (!info || isConnecting || hasActiveConnectionError) {
+                return;
+            }
+            let model = null;
+            try {
+                model = info.modelJson ? JSON.parse(info.modelJson) : null;
+            } catch (_) { }
+            if (!model && info.sku && typeof getModelFromFastpair === "function") {
+                model = getModelFromFastpair(info.sku);
+            }
+            if (!model && info.deviceName) {
+                const matched = findModelByDeviceName(info.deviceName);
+                if (matched) {
+                    model = matched.model;
+                    info.sku = matched.sku;
+                }
+            }
+            if (!model || !info.sku) {
+                return;
+            }
+
+            isConnecting = true;
+            clearHostConnectionError();
+            setConnectingState(true, `Detected ${info.deviceName || model.name} — auto-connecting...`, "Auto-Connecting...");
+            persistAndReportRecognition(info.bluetoothAddress, info.deviceName, info.sku, model);
+            switchViewFromModelID(model, info.sku);
+        };
+
+        // Robust desktop connection handshake: awaits cleanup, uses 4s FastPair probe + Remembered/Name SPP fallback
+        window.scanNewDevicesFastpair = async function () {
+            if (isConnecting) {
+                return;
+            }
+
+            const SPP_UUID = "aeac4a03-dff5-498f-843a-34487cf133eb";
+            const FASTPAIR_UUID = "df21fe2c-2515-4fdb-8886-f12c4d67927c";
+
+            clearHostConnectionError();
+            setConnectingState(true, "Waiting for device selection...", "Selecting...");
+
+            let selectedPort = null;
+            let reader = null;
+            let navigating = false;
+
+            try {
+                await forgetAllDevices();
+
+                selectedPort = await navigator.serial.requestPort({
+                    allowedBluetoothServiceClassIds: [SPP_UUID, FASTPAIR_UUID],
+                    filters: [
+                        { bluetoothServiceClassId: FASTPAIR_UUID },
+                        { bluetoothServiceClassId: SPP_UUID }
+                    ]
+                });
+            } catch (error) {
+                const name = error && error.name ? error.name : "";
+                if (name === "NotFoundError" || name === "AbortError") {
+                    setConnectingState(false, "Bluetooth Serial Bridge Ready", "Connect Device");
+                    return;
+                }
+                showHostConnectionError((error && error.message) || "Failed to list Bluetooth devices.");
+                return;
+            }
+
+            if (!selectedPort) {
+                setConnectingState(false, "Bluetooth Serial Bridge Ready", "Connect Device");
+                return;
+            }
+
+            const portInfo = typeof selectedPort.getInfo === "function" ? selectedPort.getInfo() : {};
+            const btAddress = portInfo.bluetoothAddress || "";
+            const btName = portInfo.deviceName || "";
+            const portUuid = (portInfo.bluetoothServiceClassId || "").toLowerCase();
+
+            try {
+                // If only SPP endpoint was selected (or device didn't advertise FastPair), connect directly via remembered/name match
+                if (portUuid === SPP_UUID) {
+                    const directMatch = findRememberedDeviceModel(btAddress, btName) || findModelByDeviceName(btName);
+                    if (!directMatch) {
+                        throw new Error(`Could not identify model for "${btName || btAddress}".`);
+                    }
+                    navigating = true;
+                    setConnectingState(true, `Connected to ${directMatch.model.name} — loading controls...`, "Opening...");
+                    persistAndReportRecognition(btAddress, btName, directMatch.sku, directMatch.model);
+                    switchViewFromModelID(directMatch.model, directMatch.sku);
+                    return;
+                }
+
+                setConnectingState(true, "Opening Bluetooth link...", "Connecting...");
+                await selectedPort.open({ baudRate: 9600 });
+
+                setConnectingState(true, "Reading device model ID...", "Identifying...");
+                reader = selectedPort.readable.getReader();
+
+                const chunks = [];
+                let totalLen = 0;
+                let fastPairFailedReason = null;
+
+                while (totalLen < 7) {
+                    try {
+                        const { value, done } = await readWithTimeout(reader, 4000);
+                        if (done) {
+                            fastPairFailedReason = "closed";
+                            break;
+                        }
+                        if (!value || value.length === 0) {
+                            continue;
+                        }
+                        chunks.push(value);
+                        totalLen += value.length;
+                    } catch (readErr) {
+                        fastPairFailedReason = (readErr && readErr.message) || "timeout";
+                        break;
+                    }
+                }
+
+                try { reader.releaseLock(); } catch (_) { }
+                reader = null;
+                try {
+                    if (selectedPort.opened) {
+                        await selectedPort.close();
+                    }
+                } catch (_) { }
+
+                let modelID = "";
+                let modelInfo = null;
+
+                if (totalLen >= 7) {
+                    const merged = new Uint8Array(totalLen);
+                    let offset = 0;
+                    for (const c of chunks) {
+                        merged.set(c, offset);
+                        offset += c.length;
+                    }
+                    let hex = "";
+                    for (let i = 0; i < merged.length; i++) {
+                        hex += (merged[i] < 16 ? "0" : "") + merged[i].toString(16);
+                    }
+                    modelID = hex.substring(8, 14).toUpperCase();
+                    modelInfo = typeof getModelFromFastpair === "function" ? getModelFromFastpair(modelID) : null;
+                } else {
+                    // FastPair RFCOMM stayed silent (common once earbuds are already connected over Bluetooth): recover via Remembered/Name match
+                    const fallback = findRememberedDeviceModel(btAddress, btName) || findModelByDeviceName(btName);
+                    if (fallback) {
+                        modelID = fallback.sku;
+                        modelInfo = fallback.model;
+                    } else if (fastPairFailedReason === "FASTPAIR_TIMEOUT") {
+                        throw new Error("Timed out waiting for the earbuds to send their FastPair model ID, and device name could not be matched. Keep them out of the case and try again.");
+                    } else {
+                        throw new Error("Bluetooth connection closed before receiving the device model ID. Make sure the earbuds are out of the case and no other companion app is open.");
+                    }
+                }
+
+                if (!modelInfo) {
+                    showHostConnectionError(`Unrecognized device FastPair model ID (${modelID || "unknown"}). Check Diagnostics Log or report this model on GitHub.`);
+                    return;
+                }
+
+                navigating = true;
+                setConnectingState(true, `Connected to ${modelInfo.name} — loading controls...`, "Opening...");
+                persistAndReportRecognition(btAddress, btName, modelID, modelInfo);
+                switchViewFromModelID(modelInfo, modelID);
+            } catch (error) {
+                console.error("Device connection failed:", error);
+                showHostConnectionError(
+                    (error && error.message) ||
+                    "Failed to connect to your earbuds over Bluetooth. Ensure they are connected in Windows Bluetooth Settings and close any other companion app."
+                );
+            } finally {
+                if (reader) {
+                    try { reader.releaseLock(); } catch (_) { }
+                }
+                if (!navigating && selectedPort) {
+                    try {
+                        if (selectedPort.opened) {
+                            await selectedPort.close();
+                        }
+                    } catch (_) { }
+                    try {
+                        await selectedPort.forget();
+                    } catch (_) { }
+                }
+            }
+        };
+
         function handleConnectClick() {
             if (!navigator.serial) {
                 const textEl = document.getElementById("bridge-status-text");
                 textEl.textContent = "Bluetooth Serial bridge activates in Phase 2";
                 return;
             }
-            scanNewDevicesFastpair();
+            window.scanNewDevicesFastpair();
         }
 
         async function forgetAllDevices() {
@@ -524,10 +1021,12 @@
             }
             const ports = await navigator.serial.getPorts();
             for (const port of ports) {
-                if (port.opened) {
-                    await port.close();
-                }
-                await port.forget();
+                try {
+                    if (port.opened) {
+                        await port.close();
+                    }
+                    await port.forget();
+                } catch (_) { }
             }
         }
 
@@ -563,9 +1062,11 @@
             const btn = document.getElementById("scan_button-c");
 
             if (navigator.serial) {
-                forgetAllDevices();
-                dot.classList.remove("pending");
-                text.textContent = "Bluetooth Serial Bridge Ready";
+                if (!isConnecting && !hasActiveConnectionError) {
+                    forgetAllDevices();
+                    dot.classList.remove("pending");
+                    text.textContent = "Bluetooth Serial Bridge Ready";
+                }
             } else {
                 dot.classList.add("pending");
                 text.textContent = "Desktop Shell Ready · Bluetooth Bridge in Phase 2";

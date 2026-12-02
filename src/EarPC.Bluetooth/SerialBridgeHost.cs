@@ -24,6 +24,7 @@ public sealed class SerialBridgeHost : IAsyncDisposable
     private readonly ConcurrentDictionary<string, OpenPortSession> _openPorts = new(StringComparer.OrdinalIgnoreCase);
 
     public event Action<BluetoothDeviceChoice>? DeviceAuthorized;
+    public event Action<string>? ErrorOccurred;
 
     public SerialBridgeHost(
         IBluetoothSerialTransport transport,
@@ -39,6 +40,44 @@ public sealed class SerialBridgeHost : IAsyncDisposable
 
     public ProtocolDiagnosticsLog Diagnostics => _diagnostics;
     public IReadOnlyCollection<BluetoothPortDescriptor> AuthorizedPorts => _authorizedPorts.Values.ToArray();
+    public bool HasOpenPorts => !_openPorts.IsEmpty;
+
+    public void AuthorizeDeviceChoice(BluetoothDeviceChoice choice)
+    {
+        foreach (BluetoothPortDescriptor port in choice.Ports)
+        {
+            _authorizedPorts[port.PortId] = port;
+        }
+
+        _diagnostics.Record("AUTH", choice.BluetoothAddress, $"Authorized {choice.DeviceName} ({choice.Ports.Count} endpoints)");
+        DeviceAuthorized?.Invoke(choice);
+    }
+
+    public async Task<BluetoothDeviceChoice?> FindConnectedDeviceChoiceAsync(
+        string bluetoothAddress,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(bluetoothAddress))
+        {
+            return null;
+        }
+
+        bool isConnected = await _transport.IsDeviceConnectedAsync(bluetoothAddress, cancellationToken);
+        if (!isConnected)
+        {
+            return null;
+        }
+
+        IReadOnlyList<BluetoothPortDescriptor> ports = await _transport.DiscoverPairedPortsAsync(
+            [BluetoothProtocolConstants.NothingSppServiceUuid, BluetoothProtocolConstants.FastPairServiceUuid],
+            cancellationToken);
+
+        IReadOnlyList<BluetoothDeviceChoice> choices = BuildDeviceChoices(ports, []);
+        return choices.FirstOrDefault(c =>
+            c.IsConnected &&
+            string.Equals(c.BluetoothAddress, bluetoothAddress, StringComparison.OrdinalIgnoreCase) &&
+            c.Ports.Any(p => p.ServiceClassId == BluetoothProtocolConstants.NothingSppServiceUuid));
+    }
 
     public async Task<bool> HandleWebMessageAsync(string rawJson, CancellationToken cancellationToken = default)
     {
@@ -98,6 +137,8 @@ public sealed class SerialBridgeHost : IAsyncDisposable
         }
         catch (Exception ex)
         {
+            _diagnostics.Record("ERR", type, ex.Message);
+            ErrorOccurred?.Invoke(ex.Message);
             SendError(reqId, "NetworkError", ex.Message);
             return true;
         }
@@ -148,16 +189,11 @@ public sealed class SerialBridgeHost : IAsyncDisposable
         }
 
         // Authorize every requested service UUID discovered on the selected physical device
-        foreach (BluetoothPortDescriptor port in selected.Ports)
-        {
-            _authorizedPorts[port.PortId] = port;
-        }
-
-        _diagnostics.Record("AUTH", selected.BluetoothAddress, $"Authorized {selected.DeviceName} ({selected.Ports.Count} endpoints)");
-        DeviceAuthorized?.Invoke(selected);
+        AuthorizeDeviceChoice(selected);
 
         BluetoothPortDescriptor primaryPort =
-            selected.Ports.FirstOrDefault(p => filterUuids.Contains(p.ServiceClassId))
+            selected.Ports.FirstOrDefault(p => p.ServiceClassId == BluetoothProtocolConstants.FastPairServiceUuid)
+            ?? selected.Ports.FirstOrDefault(p => filterUuids.Contains(p.ServiceClassId))
             ?? selected.Ports[0];
 
         SendSuccess(reqId, ToPortDto(primaryPort));

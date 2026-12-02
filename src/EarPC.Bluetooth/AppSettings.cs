@@ -2,13 +2,99 @@ using System.Text.Json;
 
 namespace EarPC.Bluetooth;
 
+public sealed class RememberedBluetoothDevice
+{
+    public string BluetoothAddress { get; set; } = "";
+    public string DeviceName { get; set; } = "";
+    public string Sku { get; set; } = "";
+    public string ModelBase { get; set; } = "";
+    public string ModelJson { get; set; } = "";
+    public DateTime LastConnectedUtc { get; set; }
+}
+
 public sealed class AppSettings
 {
     public bool CloseToTray { get; set; } = true;
     public bool MinimizeToTray { get; set; } = false;
     public bool AutoReconnectPrompt { get; set; } = true;
+    public bool StartWithWindows { get; set; } = true;
+    public bool AutoConnectRemembered { get; set; } = true;
+    public string Theme { get; set; } = "dark";
     public string? LastDeviceName { get; set; }
     public string? LastDeviceAddress { get; set; }
+    public List<RememberedBluetoothDevice> RememberedDevices { get; set; } = [];
+
+    public bool IsLightTheme => string.Equals(Theme, "light", StringComparison.OrdinalIgnoreCase);
+
+    public RememberedBluetoothDevice? FindRememberedDevice(string? bluetoothAddress, string? deviceName = null)
+    {
+        if (!string.IsNullOrWhiteSpace(bluetoothAddress))
+        {
+            RememberedBluetoothDevice? byMac = RememberedDevices.FirstOrDefault(d =>
+                string.Equals(d.BluetoothAddress, bluetoothAddress.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (byMac is not null)
+            {
+                return byMac;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(deviceName))
+        {
+            return RememberedDevices
+                .Where(d => string.Equals(d.DeviceName, deviceName.Trim(), StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(d => d.LastConnectedUtc)
+                .FirstOrDefault();
+        }
+
+        return null;
+    }
+
+    public void UpsertRememberedDevice(
+        string bluetoothAddress,
+        string deviceName,
+        string sku,
+        string modelBase,
+        string modelJson)
+    {
+        string mac = bluetoothAddress.Trim();
+        string name = deviceName.Trim();
+        if (string.IsNullOrWhiteSpace(sku) || string.IsNullOrWhiteSpace(modelJson))
+        {
+            return;
+        }
+
+        RememberedBluetoothDevice? existing = !string.IsNullOrWhiteSpace(mac)
+            ? RememberedDevices.FirstOrDefault(d => string.Equals(d.BluetoothAddress, mac, StringComparison.OrdinalIgnoreCase))
+            : RememberedDevices.FirstOrDefault(d => string.Equals(d.DeviceName, name, StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(d.BluetoothAddress));
+
+        if (existing is null)
+        {
+            existing = new RememberedBluetoothDevice();
+            RememberedDevices.Add(existing);
+        }
+
+        if (!string.IsNullOrWhiteSpace(mac))
+        {
+            existing.BluetoothAddress = mac;
+            LastDeviceAddress = mac;
+        }
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            existing.DeviceName = name;
+            LastDeviceName = name;
+        }
+        existing.Sku = sku.Trim();
+        existing.ModelBase = modelBase.Trim();
+        existing.ModelJson = modelJson;
+        existing.LastConnectedUtc = DateTime.UtcNow;
+    }
+
+    public void ClearRememberedDevices()
+    {
+        LastDeviceName = null;
+        LastDeviceAddress = null;
+        RememberedDevices.Clear();
+    }
 }
 
 public static class AppSettingsStore
@@ -32,7 +118,9 @@ public static class AppSettingsStore
         try
         {
             string json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            AppSettings loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            loaded.RememberedDevices ??= [];
+            return loaded;
         }
         catch
         {

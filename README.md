@@ -33,10 +33,11 @@ Built with **C# (`.NET 10`, WPF, WebView2, WinRT RFCOMM)** by wrapping and enhan
   - Custom `42px` frameless title bar with Windows 11 rounded corners, runtime mode badge (`PORTABLE` / `DESKTOP`), active device pill, and live **battery status pill** synced directly from the device control view.
   - Redesigned glassmorphic Connection Hub with instant brand filters (`All`, `Nothing`, `CMF`) and search across all 20 supported models.
   - Full control parity across all `ear-web` device views: **ANC / Transparency**, **Presets & Chart.js Custom / Advanced EQ**, **Gestures**, **Bass Enhance**, **Spatial Audio**, **Dual Connect**, **In-Ear Detection**, **Low Latency**, and **Find My Earbuds**.
-- **Desktop-Native Quality of Life**
-  - **System Tray Integration**: Live device & battery tooltip, double-click restore, and configurable Close-to-Tray / Minimize-to-Tray preferences (`Shift + Close` or tray **Quit** exits completely).
-  - **Single-Instance Guard**: Relaunching the app brings the active window to the foreground.
-  - **Bluetooth Packet Diagnostics**: Built-in `AUTH` / `OPEN` / `TX` / `RX` / `CLOSE` ring-buffer log viewer in the **Settings** dialog.
+- **Interactive System Tray Flyout & Desktop Quality of Life**
+  - **Tray Quick-Control Panel**: Left-click the tray icon for a native popup with live Left/Right/Case/Headphone battery bars, **Noise Control & Intensity**, **Bass Enhance**, **Equalizer presets**, and **Quick Settings** (In-Ear Detection, Low Latency, Spatial Audio, Dual Connection switcher, Find Buds, and Firmware version).
+  - **Light & Dark Mode**: Switch smoothly between Light and Dark themes from the title bar, tray flyout, or Settings, with animated native dialogs, theme-aware web UI, and matching rounded icons.
+  - **Start with Windows & Background Auto-Connect**: Starts silently in the System Tray with Windows (configurable in **Settings**) and automatically detects and connects remembered earbuds as soon as they pair/connect over Windows Bluetooth.
+  - **Single-Instance & Diagnostics**: Relaunching activates the existing window, and **Settings** includes a built-in `AUTH` / `OPEN` / `TX` / `RX` / `CLOSE` Bluetooth packet log viewer.
 
 ---
 
@@ -110,12 +111,13 @@ All release binaries and `SHA256SUMS.txt` are generated under `dist/`.
 ## 📁 Repository Structure
 
 ```text
+├── icons/                      # Rounded-squircle dark, light, and transparent icons
 ├── img/                        # Application screenshots for README
 ├── src/
 │   ├── EarPC.slnx
-│   ├── EarPC.Bluetooth/        # WinRT RFCOMM transport, SerialBridgeHost, settings, diagnostics
-│   ├── EarPC.App/              # WPF + WebView2 host, custom title bar, tray, desktop UI overrides
-│   └── EarPC.Tests/            # xUnit verification suite (50 tests)
+│   ├── EarPC.Bluetooth/        # WinRT RFCOMM transport, SerialBridgeHost, startup, settings, diagnostics
+│   ├── EarPC.App/              # WPF + WebView2 host, tray flyout, themes, desktop UI overrides
+│   └── EarPC.Tests/            # xUnit verification suite (61 tests)
 ├── packaging/EarPC.Installer/  # WiX v5 MSI installer project
 ├── scripts/build-release.ps1   # Automated test + Portable + MSI build script
 └── docs/                       # Implementation plan & phase reports

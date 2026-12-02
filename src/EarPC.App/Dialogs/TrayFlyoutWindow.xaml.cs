@@ -1,0 +1,541 @@
+using System.Windows;
+using System.Windows.Media;
+using EarPC.App.Services;
+using EarPC.Bluetooth;
+using Brush = System.Windows.Media.Brush;
+using Color = System.Windows.Media.Color;
+
+namespace EarPC.App.Dialogs;
+
+public partial class TrayFlyoutWindow : Window
+{
+    private readonly SolidColorBrush _tileIdleBg = new(Color.FromRgb(0x1C, 0x1C, 0x21));
+    private readonly SolidColorBrush _tileIdleBorder = new(Color.FromRgb(0x2B, 0x2B, 0x32));
+    private readonly SolidColorBrush _tileActiveBg = new(Color.FromRgb(0xF4, 0xF4, 0xF5));
+    private readonly SolidColorBrush _tileActiveBorder = new(Color.FromRgb(0xFF, 0xFF, 0xFF));
+    private readonly SolidColorBrush _textLight = new(Color.FromRgb(0xF4, 0xF4, 0xF5));
+    private readonly SolidColorBrush _textMuted = new(Color.FromRgb(0xA1, 0xA1, 0xAA));
+    private readonly SolidColorBrush _textDark = new(Color.FromRgb(0x09, 0x09, 0x0B));
+    private readonly SolidColorBrush _textDarkMuted = new(Color.FromRgb(0x52, 0x52, 0x5B));
+    private readonly SolidColorBrush _iconBoxIdle = new(Color.FromRgb(0x27, 0x27, 0x2E));
+    private readonly SolidColorBrush _iconBoxActive = new(Color.FromRgb(0xE4, 0xE4, 0xE7));
+    private readonly SolidColorBrush _statusConnectedFg = new(Color.FromRgb(0x4A, 0xDE, 0x80));
+    private readonly SolidColorBrush _ringActiveBg = new(Color.FromRgb(0x7F, 0x1D, 0x1D));
+    private readonly SolidColorBrush _ringActiveBorder = new(Color.FromRgb(0xD7, 0x19, 0x21));
+    private readonly SolidColorBrush _segmentActiveBg = new(Color.FromRgb(0x2C, 0x2C, 0x34));
+    private readonly SolidColorBrush _dualConnectedBg = new(Color.FromArgb(45, 74, 222, 128));
+
+    private FlyoutState _state = FlyoutState.Disconnected;
+    private bool _isSyncingUi;
+    private bool _isLightTheme;
+    private DateTime _lastDeactivatedUtc = DateTime.MinValue;
+    private bool _hasAnchor;
+    private double _lastAnchorX;
+    private double _lastAnchorY;
+    private bool _isRepositioning;
+
+    public event Action<object>? CommandRequested;
+    public event Action? OpenMainWindowRequested;
+    public event Action? QuitRequested;
+    public event Action? ThemeToggleRequested;
+
+    public TrayFlyoutWindow()
+    {
+        InitializeComponent();
+        FlyoutDarkLogoImg.Source = AppThemeService.LoadEmbeddedPngBitmap("dark_mode.png");
+        FlyoutLightLogoImg.Source = AppThemeService.LoadEmbeddedPngBitmap("light_mode.png");
+
+        Deactivated += (_, _) =>
+        {
+            _lastDeactivatedUtc = DateTime.UtcNow;
+            Hide();
+        };
+        SizeChanged += (_, _) =>
+        {
+            if (IsVisible && !_isRepositioning)
+            {
+                RepositionWithinWorkArea();
+            }
+        };
+
+        ApplyTheme(isLight: false, animate: false);
+        ApplyState(_state);
+    }
+
+    public void UpdateState(FlyoutState state)
+    {
+        _state = state ?? FlyoutState.Disconnected;
+        ApplyState(_state);
+    }
+
+    public void ApplyTheme(bool isLight, bool animate = true)
+    {
+        _isLightTheme = isLight;
+
+        var resourceMap = new Dictionary<string, (Color Dark, Color Light)>
+        {
+            ["FlyoutBgBrush"] = (Color.FromRgb(0x14, 0x14, 0x16), Color.FromRgb(0xF8, 0xF8, 0xFA)),
+            ["FlyoutBorderBrush"] = (Color.FromRgb(0x2C, 0x2C, 0x33), Color.FromRgb(0xDC, 0xDC, 0xE2)),
+            ["FlyoutCardBgBrush"] = (Color.FromRgb(0x1B, 0x1B, 0x20), Color.FromRgb(0xFF, 0xFF, 0xFF)),
+            ["FlyoutCardBorderBrush"] = (Color.FromRgb(0x28, 0x28, 0x30), Color.FromRgb(0xE4, 0xE4, 0xEA)),
+            ["FlyoutBtnBgBrush"] = (Color.FromRgb(0x1F, 0x1F, 0x25), Color.FromRgb(0xEC, 0xEC, 0xF0)),
+            ["FlyoutBtnHoverBgBrush"] = (Color.FromRgb(0x2A, 0x2A, 0x32), Color.FromRgb(0xE0, 0xE0, 0xE6)),
+            ["FlyoutBtnBorderBrush"] = (Color.FromRgb(0x32, 0x32, 0x3A), Color.FromRgb(0xD4, 0xD4, 0xDC)),
+            ["FlyoutSeparatorBrush"] = (Color.FromRgb(0x26, 0x26, 0x2D), Color.FromRgb(0xE4, 0xE4, 0xEA)),
+            ["FlyoutTextPrimaryBrush"] = (Color.FromRgb(0xF4, 0xF4, 0xF5), Color.FromRgb(0x18, 0x18, 0x1B)),
+            ["FlyoutTextSecondaryBrush"] = (Color.FromRgb(0xD4, 0xD4, 0xD8), Color.FromRgb(0x3F, 0x3F, 0x46)),
+            ["FlyoutTextMutedBrush"] = (Color.FromRgb(0xA1, 0xA1, 0xAA), Color.FromRgb(0x52, 0x52, 0x5B)),
+            ["FlyoutTileIdleBgBrush"] = (Color.FromRgb(0x1C, 0x1C, 0x21), Color.FromRgb(0xEF, 0xEF, 0xF4)),
+            ["FlyoutTileIdleBorderBrush"] = (Color.FromRgb(0x2B, 0x2B, 0x32), Color.FromRgb(0xDD, 0xDD, 0xE4)),
+            ["FlyoutTileHoverBorderBrush"] = (Color.FromRgb(0x48, 0x48, 0x52), Color.FromRgb(0xA1, 0xA1, 0xAA)),
+            ["FlyoutIconIdleFgBrush"] = (Color.FromRgb(0xA1, 0xA1, 0xAA), Color.FromRgb(0x52, 0x52, 0x5B)),
+            ["FlyoutIconHoverBgBrush"] = (Color.FromRgb(0x25, 0x25, 0x2B), Color.FromRgb(0xE4, 0xE4, 0xEA)),
+            ["FlyoutIconHoverFgBrush"] = (Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0x18, 0x18, 0x1B)),
+            ["FlyoutAccentBgBrush"] = (Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0x18, 0x18, 0x1B)),
+            ["FlyoutAccentFgBrush"] = (Color.FromRgb(0x09, 0x09, 0x0B), Color.FromRgb(0xFF, 0xFF, 0xFF)),
+            ["FlyoutBarTrackBrush"] = (Color.FromRgb(0x2E, 0x2E, 0x36), Color.FromRgb(0xD4, 0xD4, 0xDC)),
+            ["FlyoutStatusFgBrush"] = (Color.FromRgb(0x4A, 0xDE, 0x80), Color.FromRgb(0x15, 0x80, 0x3D))
+        };
+
+        AppThemeService.AnimateResourceBrushes(Resources, resourceMap, isLight, animate);
+
+        AppThemeService.AnimateBrush(_tileIdleBg, isLight ? Color.FromRgb(0xEF, 0xEF, 0xF4) : Color.FromRgb(0x1C, 0x1C, 0x21), animate);
+        AppThemeService.AnimateBrush(_tileIdleBorder, isLight ? Color.FromRgb(0xDD, 0xDD, 0xE4) : Color.FromRgb(0x2B, 0x2B, 0x32), animate);
+        AppThemeService.AnimateBrush(_tileActiveBg, isLight ? Color.FromRgb(0x18, 0x18, 0x1B) : Color.FromRgb(0xF4, 0xF4, 0xF5), animate);
+        AppThemeService.AnimateBrush(_tileActiveBorder, isLight ? Color.FromRgb(0x18, 0x18, 0x1B) : Color.FromRgb(0xFF, 0xFF, 0xFF), animate);
+        AppThemeService.AnimateBrush(_textLight, isLight ? Color.FromRgb(0x18, 0x18, 0x1B) : Color.FromRgb(0xF4, 0xF4, 0xF5), animate);
+        AppThemeService.AnimateBrush(_textMuted, isLight ? Color.FromRgb(0x52, 0x52, 0x5B) : Color.FromRgb(0xA1, 0xA1, 0xAA), animate);
+        AppThemeService.AnimateBrush(_textDark, isLight ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x09, 0x09, 0x0B), animate);
+        AppThemeService.AnimateBrush(_textDarkMuted, isLight ? Color.FromRgb(0xD4, 0xD4, 0xD8) : Color.FromRgb(0x52, 0x52, 0x5B), animate);
+        AppThemeService.AnimateBrush(_iconBoxIdle, isLight ? Color.FromRgb(0xE2, 0xE2, 0xEA) : Color.FromRgb(0x27, 0x27, 0x2E), animate);
+        AppThemeService.AnimateBrush(_iconBoxActive, isLight ? Color.FromRgb(0x2E, 0x2E, 0x36) : Color.FromRgb(0xE4, 0xE4, 0xE7), animate);
+        AppThemeService.AnimateBrush(_statusConnectedFg, isLight ? Color.FromRgb(0x15, 0x80, 0x3D) : Color.FromRgb(0x4A, 0xDE, 0x80), animate);
+        AppThemeService.AnimateBrush(_ringActiveBg, isLight ? Color.FromRgb(0xDC, 0x26, 0x26) : Color.FromRgb(0x7F, 0x1D, 0x1D), animate);
+        AppThemeService.AnimateBrush(_ringActiveBorder, Color.FromRgb(0xD7, 0x19, 0x21), animate);
+        AppThemeService.AnimateBrush(_segmentActiveBg, isLight ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x2C, 0x2C, 0x34), animate);
+        AppThemeService.AnimateBrush(_dualConnectedBg, isLight ? Color.FromArgb(40, 22, 163, 74) : Color.FromArgb(45, 74, 222, 128), animate);
+
+        AppThemeService.CrossFadeIconPair(FlyoutDarkLogoImg, FlyoutLightLogoImg, isLight, animate);
+        FlyoutThemeToggleIcon.Text = isLight ? "\uE708" : "\uE706";
+        FlyoutThemeToggleBtn.ToolTip = isLight ? "Switch to Dark Mode" : "Switch to Light Mode";
+    }
+
+    public void ToggleNearCursor()
+    {
+        if (IsVisible)
+        {
+            Hide();
+            return;
+        }
+
+        // Ignore click that immediately caused Deactivated -> Hide within the last 250ms
+        if ((DateTime.UtcNow - _lastDeactivatedUtc).TotalMilliseconds < 250)
+        {
+            return;
+        }
+
+        ShowMainView();
+        ShowAtWorkAreaAnchor();
+    }
+
+    private void ShowAtWorkAreaAnchor()
+    {
+        System.Drawing.Point cursor = System.Windows.Forms.Control.MousePosition;
+        var source = PresentationSource.FromVisual(this);
+        double dpiScaleX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
+        double dpiScaleY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
+
+        _lastAnchorX = cursor.X * dpiScaleX;
+        _lastAnchorY = cursor.Y * dpiScaleY;
+        _hasAnchor = true;
+
+        RepositionWithinWorkArea();
+        Show();
+        Activate();
+
+        // First Show() creates the PresentationSource; re-anchor with accurate DPI scale if needed.
+        if (source is null)
+        {
+            var createdSource = PresentationSource.FromVisual(this);
+            if (createdSource?.CompositionTarget is { } target)
+            {
+                _lastAnchorX = cursor.X * target.TransformFromDevice.M11;
+                _lastAnchorY = cursor.Y * target.TransformFromDevice.M22;
+                RepositionWithinWorkArea();
+            }
+        }
+    }
+
+    internal void RepositionWithinWorkArea()
+    {
+        if (_isRepositioning)
+        {
+            return;
+        }
+
+        _isRepositioning = true;
+        try
+        {
+            Rect work = SystemParameters.WorkArea;
+            MaxHeight = Math.Max(320, work.Height - 24);
+            UpdateLayout();
+
+            double width = ActualWidth > 0 ? ActualWidth : Width;
+            double measuredHeight = ActualHeight > 0
+                ? ActualHeight
+                : (DesiredSize.Height > 0 ? Math.Min(MaxHeight, DesiredSize.Height) : 440);
+            double height = Math.Min(MaxHeight, measuredHeight);
+
+            double anchorX = _hasAnchor ? _lastAnchorX : work.Right - 12;
+            double anchorY = _hasAnchor ? _lastAnchorY : work.Bottom - 12;
+
+            (double left, double top) = TrayFlyoutPositioner.ComputePosition(
+                anchorX, anchorY,
+                width, height,
+                work.Left, work.Top, work.Right, work.Bottom);
+
+            Left = left;
+            Top = top;
+        }
+        finally
+        {
+            _isRepositioning = false;
+        }
+    }
+
+    private void ApplyState(FlyoutState s)
+    {
+        _isSyncingUi = true;
+        try
+        {
+            HeaderDeviceName.Text = string.IsNullOrWhiteSpace(s.DeviceName) ? "Nothing Ear (PC)" : s.DeviceName;
+            HeaderStatusText.Text = s.IsConnected ? "Connected" : "Disconnected";
+            HeaderStatusText.Foreground = s.IsConnected ? _statusConnectedFg : _textMuted;
+
+            // Battery card
+            if (!s.IsConnected)
+            {
+                DisconnectedBatteryPanel.Visibility = Visibility.Visible;
+                EarbudsBatteryGrid.Visibility = Visibility.Collapsed;
+                StereoBatteryPanel.Visibility = Visibility.Collapsed;
+            }
+            else if (s.Battery.IsStereo)
+            {
+                DisconnectedBatteryPanel.Visibility = Visibility.Collapsed;
+                EarbudsBatteryGrid.Visibility = Visibility.Collapsed;
+                StereoBatteryPanel.Visibility = Visibility.Visible;
+                StereoBatText.Text = s.Battery.Stereo.HasValue ? $"{s.Battery.Stereo}%" : "—";
+                StereoBatBar.Value = s.Battery.Stereo ?? 0;
+            }
+            else
+            {
+                DisconnectedBatteryPanel.Visibility = Visibility.Collapsed;
+                StereoBatteryPanel.Visibility = Visibility.Collapsed;
+                EarbudsBatteryGrid.Visibility = Visibility.Visible;
+
+                LeftBatText.Text = s.Battery.Left.HasValue ? $"{s.Battery.Left}%" : "—";
+                LeftBatBar.Value = s.Battery.Left ?? 0;
+                RightBatText.Text = s.Battery.Right.HasValue ? $"{s.Battery.Right}%" : "—";
+                RightBatBar.Value = s.Battery.Right ?? 0;
+                CaseBatText.Text = s.Battery.CaseLevel.HasValue ? $"{s.Battery.CaseLevel}%" : "—";
+                CaseBatBar.Value = s.Battery.CaseLevel ?? 0;
+            }
+
+            // Noise Control
+            bool showAnc = !s.IsConnected || s.Anc.Supported;
+            AncSection.Visibility = showAnc ? Visibility.Visible : Visibility.Collapsed;
+            AncOnBtn.IsEnabled = s.IsConnected && s.Anc.Supported;
+            AncTransBtn.IsEnabled = s.IsConnected && s.Anc.Supported && s.Anc.HasTransparency;
+            AncOffBtn.IsEnabled = s.IsConnected && s.Anc.Supported;
+
+            ApplyTileSelection(AncOnBtn, AncOnIcon, AncOnLabel, s.IsConnected && s.Anc.Mode == "on");
+            ApplyTileSelection(AncTransBtn, AncTransIcon, AncTransLabel, s.IsConnected && s.Anc.Mode == "transparency");
+            ApplyTileSelection(AncOffBtn, AncOffIcon, AncOffLabel, s.IsConnected && s.Anc.Mode == "off");
+
+            // Intensity
+            bool showIntensity = s.IsConnected && s.Anc.Supported && s.Anc.HasStrength && s.Anc.Mode == "on";
+            IntensitySection.Visibility = showIntensity ? Visibility.Visible : Visibility.Collapsed;
+            if (showIntensity)
+            {
+                IntLowBtn.IsEnabled = true;
+                IntMidBtn.IsEnabled = s.Anc.HasMid;
+                IntHighBtn.IsEnabled = true;
+                IntAutoBtn.IsEnabled = s.Anc.HasAdaptive;
+
+                ApplySegmentSelection(IntLowBtn, IntLowText, s.Anc.Strength == "low");
+                ApplySegmentSelection(IntMidBtn, IntMidText, s.Anc.Strength == "mid");
+                ApplySegmentSelection(IntHighBtn, IntHighText, s.Anc.Strength == "high");
+                ApplySegmentSelection(IntAutoBtn, IntAutoText, s.Anc.Strength == "adaptive");
+            }
+
+            // Bass Enhance
+            bool showBass = s.IsConnected && s.Bass.Supported;
+            BassSection.Visibility = showBass ? Visibility.Visible : Visibility.Collapsed;
+            if (showBass)
+            {
+                BassToggleBtn.IsEnabled = true;
+                BassToggleBtn.Background = s.Bass.Enabled ? _tileActiveBg : _tileIdleBg;
+                BassToggleBtn.BorderBrush = s.Bass.Enabled ? _tileActiveBorder : _tileIdleBorder;
+                BassToggleIcon.Foreground = s.Bass.Enabled ? _textDark : _textLight;
+
+                BassSlider.Minimum = s.Bass.MinLevel;
+                BassSlider.Maximum = s.Bass.MaxLevel;
+                BassSlider.Value = Math.Clamp(s.Bass.Level, s.Bass.MinLevel, s.Bass.MaxLevel);
+                BassSlider.IsEnabled = s.Bass.Enabled || s.Bass.ThreeStage;
+                BassLevelLabel.Text = s.Bass.Enabled ? $"Level {s.Bass.Level}" : "Off";
+            }
+
+            // Quick Settings View
+            FlyoutQuickSettingsState qs = s.QuickSettings;
+            ApplyQuickTile(QsInEarBtn, QsInEarIconBox, QsInEarIcon, QsInEarTitle, QsInEarSub,
+                enabled: s.IsConnected && qs.InEarSupported,
+                active: qs.InEarEnabled,
+                subText: qs.InEarEnabled ? "On" : "Off");
+
+            ApplyQuickTile(QsLowLatencyBtn, QsLowLatencyIconBox, QsLowLatencyIcon, QsLowLatencyTitle, QsLowLatencySub,
+                enabled: s.IsConnected && qs.LowLatencySupported,
+                active: qs.LowLatencyEnabled,
+                subText: qs.LowLatencyEnabled ? "On" : "Off");
+
+            ApplyQuickTile(QsSpatialBtn, QsSpatialIconBox, QsSpatialIcon, QsSpatialTitle, QsSpatialSub,
+                enabled: s.IsConnected && qs.SpatialAudioSupported,
+                active: qs.SpatialAudioIndex > 0,
+                subText: qs.SpatialAudioSupported ? qs.SpatialAudioName : "Off");
+
+            int connectedDualCount = qs.DualConnectDevices.Count(d => d.IsConnected);
+            string dualSub = !qs.DualConnectEnabled
+                ? "Off"
+                : qs.DualConnectDevices.Count > 0 ? $"{connectedDualCount} of 2 connected" : "On";
+
+            ApplyQuickTile(QsDualBtn, QsDualIconBox, QsDualIcon, QsDualTitle, QsDualSub,
+                enabled: s.IsConnected && qs.DualConnectSupported,
+                active: qs.DualConnectEnabled,
+                subText: dualSub);
+
+            QsFindBtn.IsEnabled = s.IsConnected && qs.FindBudsSupported;
+            QsFindBtn.Background = qs.IsRinging ? _ringActiveBg : _tileIdleBg;
+            QsFindBtn.BorderBrush = qs.IsRinging ? _ringActiveBorder : _tileIdleBorder;
+            QsFindIconBox.Background = qs.IsRinging ? _ringActiveBorder : _iconBoxIdle;
+            QsFindIcon.Foreground = qs.IsRinging && _isLightTheme ? _textDark : _textLight;
+            QsFindTitle.Foreground = qs.IsRinging && _isLightTheme ? _textDark : _textLight;
+            QsFindSub.Foreground = qs.IsRinging && _isLightTheme ? _textDarkMuted : _textMuted;
+            QsFindSub.Text = qs.IsRinging ? "Stop sound" : "Play sound";
+
+            DualDevicesSection.Visibility = s.IsConnected && qs.DualConnectSupported && qs.DualConnectEnabled
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            if (DualDevicesSection.Visibility == Visibility.Visible)
+            {
+                DualCountText.Text = $"{connectedDualCount} of 2 connected";
+                bool atCap = connectedDualCount >= 2;
+                var items = qs.DualConnectDevices
+                    .Select(d => new DualDeviceItemVm(d, atCap, _dualConnectedBg, _iconBoxIdle, _statusConnectedFg, _textMuted))
+                    .ToList();
+                DualDevicesItemsControl.ItemsSource = items;
+                DualEmptyText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                DualCapHint.Visibility = atCap ? Visibility.Visible : Visibility.Collapsed;
+            }
+
+            QsFirmwareText.Text = string.IsNullOrWhiteSpace(s.Firmware) ? "—" : s.Firmware;
+            Version? ver = typeof(TrayFlyoutWindow).Assembly.GetName().Version;
+            QsAppVersionText.Text = ver is not null ? $"App version {ver.Major}.{ver.Minor}.{ver.Build}" : "App version 1.1.0";
+
+            // Equalizer View
+            var eqItems = s.Equalizer.Modes
+                .Select(m => new EqModeItemVm(m, _tileActiveBg, _tileIdleBg, _tileActiveBorder, _tileIdleBorder, _textDark, _textLight))
+                .ToList();
+            EqModesItemsControl.ItemsSource = eqItems;
+            bool hasEq = s.IsConnected && eqItems.Count > 0;
+            EqModesItemsControl.Visibility = hasEq ? Visibility.Visible : Visibility.Collapsed;
+            EqEmptyText.Visibility = hasEq ? Visibility.Collapsed : Visibility.Visible;
+            EqSubtitleText.Text = hasEq
+                ? $"{s.DeviceName} · Select an equalizer preset"
+                : "Connect a supported device to switch equalizer modes.";
+        }
+        finally
+        {
+            _isSyncingUi = false;
+        }
+    }
+
+    private void ApplyTileSelection(System.Windows.Controls.Button btn, System.Windows.Controls.TextBlock icon, System.Windows.Controls.TextBlock label, bool active)
+    {
+        btn.Background = active ? _tileActiveBg : _tileIdleBg;
+        btn.BorderBrush = active ? _tileActiveBorder : _tileIdleBorder;
+        icon.Foreground = active ? _textDark : _textLight;
+        label.Foreground = active ? _textDark : _textLight;
+    }
+
+    private void ApplySegmentSelection(System.Windows.Controls.Button btn, System.Windows.Controls.TextBlock label, bool active)
+    {
+        btn.Background = active ? _segmentActiveBg : System.Windows.Media.Brushes.Transparent;
+        label.Foreground = active ? _statusConnectedFg : _textMuted;
+        label.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
+    }
+
+    private void ApplyQuickTile(
+        System.Windows.Controls.Button btn,
+        System.Windows.Controls.Border iconBox,
+        System.Windows.Controls.TextBlock icon,
+        System.Windows.Controls.TextBlock title,
+        System.Windows.Controls.TextBlock sub,
+        bool enabled,
+        bool active,
+        string subText)
+    {
+        btn.IsEnabled = enabled;
+        btn.Background = active ? _tileActiveBg : _tileIdleBg;
+        btn.BorderBrush = active ? _tileActiveBorder : _tileIdleBorder;
+        iconBox.Background = active ? _iconBoxActive : _iconBoxIdle;
+        icon.Foreground = active ? _textDark : _textLight;
+        title.Foreground = active ? _textDark : _textLight;
+        sub.Foreground = active ? _textDarkMuted : _textMuted;
+        sub.Text = subText;
+    }
+
+    internal void ShowMainView()
+    {
+        MainPanelView.Visibility = Visibility.Visible;
+        QuickSettingsPanelView.Visibility = Visibility.Collapsed;
+        EqualizerPanelView.Visibility = Visibility.Collapsed;
+        FlyoutScrollViewer.ScrollToHome();
+        RepositionWithinWorkArea();
+    }
+
+    internal void ShowQuickSettingsView()
+    {
+        MainPanelView.Visibility = Visibility.Collapsed;
+        EqualizerPanelView.Visibility = Visibility.Collapsed;
+        QuickSettingsPanelView.Visibility = Visibility.Visible;
+        FlyoutScrollViewer.ScrollToHome();
+        RepositionWithinWorkArea();
+        if (_state.IsConnected && _state.QuickSettings.DualConnectSupported && _state.QuickSettings.DualConnectEnabled)
+        {
+            CommandRequested?.Invoke(new { action = "refreshDualDevices" });
+        }
+    }
+
+    internal void ShowEqualizerView()
+    {
+        MainPanelView.Visibility = Visibility.Collapsed;
+        QuickSettingsPanelView.Visibility = Visibility.Collapsed;
+        EqualizerPanelView.Visibility = Visibility.Visible;
+        FlyoutScrollViewer.ScrollToHome();
+        RepositionWithinWorkArea();
+    }
+
+    private void OpenQuickSettingsView_Click(object sender, RoutedEventArgs e) => ShowQuickSettingsView();
+
+    private void OpenEqualizerView_Click(object sender, RoutedEventArgs e) => ShowEqualizerView();
+
+    private void BackToMainView_Click(object sender, RoutedEventArgs e) => ShowMainView();
+
+    private void FlyoutThemeToggle_Click(object sender, RoutedEventArgs e) => ThemeToggleRequested?.Invoke();
+
+    private void OpenMainApp_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        OpenMainWindowRequested?.Invoke();
+    }
+
+    private void QuitApp_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        QuitRequested?.Invoke();
+    }
+
+    private void AncOn_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "setAncMode", mode = "on" });
+    private void AncTransparency_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "setAncMode", mode = "transparency" });
+    private void AncOff_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "setAncMode", mode = "off" });
+
+    private void IntLow_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "low" });
+    private void IntMid_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "mid" });
+    private void IntHigh_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "high" });
+    private void IntAuto_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "adaptive" });
+
+    private void BassToggle_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "toggleBassEnhance" });
+
+    private void BassSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_isSyncingUi || !_state.IsConnected)
+        {
+            return;
+        }
+        int level = (int)Math.Round(e.NewValue);
+        BassLevelLabel.Text = $"Level {level}";
+        CommandRequested?.Invoke(new { action = "setBassLevel", level });
+    }
+
+    private void QsInEar_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "toggleInEar" });
+    private void QsLowLatency_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "toggleLowLatency" });
+    private void QsSpatial_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "cycleSpatialAudio" });
+    private void QsDual_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "toggleDualConnect" });
+    private void QsFind_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "toggleFindBuds" });
+
+    private void DualDeviceRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: DualDeviceItemVm vm })
+        {
+            CommandRequested?.Invoke(new { action = "toggleDualDevice", mac = vm.Mac, connect = !vm.IsConnected });
+        }
+    }
+
+    private void EqModeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: EqModeItemVm vm })
+        {
+            CommandRequested?.Invoke(new { action = "selectEqMode", index = vm.Index });
+        }
+    }
+
+    private sealed class DualDeviceItemVm
+    {
+        public DualDeviceItemVm(FlyoutDualDevice device, bool atCap, Brush connectedBg, Brush idleBg, Brush connectedFg, Brush mutedFg)
+        {
+            Mac = device.Mac;
+            Name = device.Name;
+            IsConnected = device.IsConnected;
+            CanToggle = device.IsConnected || !atCap;
+            StatusText = device.IsConnected
+                ? (device.IsSelf ? "This PC · Connected" : "Connected")
+                : "Not connected";
+            IconGlyph = device.IsSelf ? "\uE7F8" : "\uE702";
+            IconBg = device.IsConnected ? connectedBg : idleBg;
+            IconFg = device.IsConnected ? connectedFg : mutedFg;
+        }
+
+        public string Mac { get; }
+        public string Name { get; }
+        public bool IsConnected { get; }
+        public bool CanToggle { get; }
+        public string StatusText { get; }
+        public string IconGlyph { get; }
+        public Brush IconBg { get; }
+        public Brush IconFg { get; }
+    }
+
+    private sealed class EqModeItemVm
+    {
+        public EqModeItemVm(FlyoutEqMode mode, Brush activeBg, Brush idleBg, Brush activeBorder, Brush idleBorder, Brush textActive, Brush textIdle)
+        {
+            Index = mode.Index;
+            Name = mode.Name;
+            IsActive = mode.IsActive;
+            CardBg = mode.IsActive ? activeBg : idleBg;
+            CardBorder = mode.IsActive ? activeBorder : idleBorder;
+            LabelFg = mode.IsActive ? textActive : textIdle;
+            LabelWeight = mode.IsActive ? FontWeights.Bold : FontWeights.Normal;
+            DotVisibility = mode.IsActive ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        public int Index { get; }
+        public string Name { get; }
+        public bool IsActive { get; }
+        public Brush CardBg { get; }
+        public Brush CardBorder { get; }
+        public Brush LabelFg { get; }
+        public FontWeight LabelWeight { get; }
+        public Visibility DotVisibility { get; }
+    }
+}

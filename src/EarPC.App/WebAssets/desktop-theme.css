@@ -8,6 +8,24 @@
     --ear-accent-soft: rgba(215, 25, 33, 0.16);
     --ear-text: #f4f4f5;
     --ear-text-muted: #a1a1aa;
+    --ear-dot: rgba(255, 255, 255, 0.05);
+    --ear-scroll-thumb: rgba(255, 255, 255, 0.16);
+    --ear-scroll-thumb-hover: rgba(255, 255, 255, 0.28);
+}
+
+html[data-theme="light"] {
+    --ear-bg: #f4f4f6;
+    --ear-surface: #ffffff;
+    --ear-surface-elevated: #ececef;
+    --ear-border: rgba(24, 24, 27, 0.09);
+    --ear-border-strong: rgba(24, 24, 27, 0.18);
+    --ear-accent: #d71921;
+    --ear-accent-soft: rgba(215, 25, 33, 0.1);
+    --ear-text: #18181b;
+    --ear-text-muted: #52525b;
+    --ear-dot: rgba(24, 24, 27, 0.06);
+    --ear-scroll-thumb: rgba(24, 24, 27, 0.18);
+    --ear-scroll-thumb-hover: rgba(24, 24, 27, 0.32);
 }
 
 html,
@@ -16,6 +34,7 @@ body {
     color: var(--ear-text);
     -webkit-font-smoothing: antialiased;
     user-select: none;
+    transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 /* Subtle Nothing dot-matrix ambient backdrop across hub & MainControl pages */
@@ -26,9 +45,10 @@ body::before {
     pointer-events: none;
     z-index: 0;
     background-image:
-        radial-gradient(circle at 50% 0%, rgba(215, 25, 33, 0.09), transparent 55%),
-        radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+        radial-gradient(circle at 50% 0%, var(--ear-accent-soft), transparent 55%),
+        radial-gradient(var(--ear-dot) 1px, transparent 1px);
     background-size: 100% 100%, 22px 22px;
+    transition: background-image 0.25s ease, opacity 0.25s ease;
 }
 
 body > * {
@@ -47,17 +67,37 @@ body > * {
 }
 
 ::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.16);
+    background: var(--ear-scroll-thumb);
     border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.28);
+    background: var(--ear-scroll-thumb-hover);
 }
 
-/* Elevate upstream MainControl surfaces without breaking layout geometry */
+/* Carousel pane transitions & stacking guarantee */
+#page_1_container,
+#page_2_container,
+#page_3_container {
+    transition: opacity 0.22s ease !important;
+}
+
+/* MR-1124 attribution footer on device pages */
+#mr1124_credit_line {
+    margin-top: 6px;
+    font-size: 10.5px;
+    letter-spacing: 0.02em;
+    color: var(--ear-text-muted);
+}
+
+#mr1124_credit_line .credit-heart {
+    color: #d71921;
+}
+
+/* Elevate MainControl surfaces */
 #device_loading_overlay {
     background: var(--ear-bg) !important;
+    transition: background-color 0.25s ease;
 }
 
 #container_one .bg-\[\#1B1D1F\],
@@ -66,14 +106,150 @@ body > * {
     border: 1px solid var(--ear-border);
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
     backdrop-filter: blur(12px);
+    transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
 #container_one button,
 #container_two button {
-    transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
+    transition: transform 0.15s ease, background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease;
 }
 
 #container_one button:active,
 #container_two button:active {
     transform: scale(0.97);
+}
+
+/* ==================== LIGHT THEME OVERRIDES FOR DEVICE PAGES ==================== */
+html[data-theme="light"] #device_loading_overlay > div {
+    color: #18181b !important;
+}
+
+html[data-theme="light"] #device_loading_overlay img[src*="loading.svg"] {
+    filter: invert(0.88);
+}
+
+html[data-theme="light"] #container_one,
+html[data-theme="light"] #container_two,
+html[data-theme="light"] #container_two .text-white,
+html[data-theme="light"] #container_two .text-gray-200 {
+    color: #18181b !important;
+}
+
+html[data-theme="light"] #container_two .text-gray-500,
+html[data-theme="light"] #settings_subtitle {
+    color: #52525b !important;
+}
+
+html[data-theme="light"] #container_one .bg-\[\#1B1D1F\],
+html[data-theme="light"] #container_two .bg-\[\#1B1D1F\],
+html[data-theme="light"] #popup_content,
+html[data-theme="light"] #list_container {
+    background-color: rgba(255, 255, 255, 0.94) !important;
+    border: 1px solid rgba(24, 24, 27, 0.1) !important;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08) !important;
+    color: #18181b !important;
+}
+
+html[data-theme="light"] #container_two .bg-black,
+html[data-theme="light"] #popup_content .bg-black {
+    background-color: #e4e4e7 !important;
+    color: #18181b !important;
+}
+
+html[data-theme="light"] #container_two .hover\:bg-\[\#1B1D1F\]:hover,
+html[data-theme="light"] #popup_content .hover\:bg-\[\#1B1D1F\]:hover {
+    background-color: #d4d4d8 !important;
+}
+
+html[data-theme="light"] #container_two button[style*="background-color: white"],
+html[data-theme="light"] #container_two button[style*="background-color: rgb(255, 255, 255)"],
+html[data-theme="light"] #container_two [style*="background-color: white"].eq-button,
+html[data-theme="light"] #container_two [style*="background-color: rgb(255, 255, 255)"].eq-button {
+    background-color: #18181b !important;
+    color: #ffffff !important;
+}
+
+html[data-theme="light"] #selector,
+html[data-theme="light"] #selector_bass,
+html[data-theme="light"] #bass_strength_length_selector,
+html[data-theme="light"] #container_two .bg-white {
+    background-color: #18181b !important;
+}
+
+html[data-theme="light"] #container_two .bg-gray-600 {
+    background-color: #d4d4d8 !important;
+}
+
+html[data-theme="light"] #container_two .settings-switch-button {
+    background-color: #d4d4d8 !important;
+}
+
+html[data-theme="light"] #container_two .settings-switch-button:has(.settings-switch-checkbox:checked) {
+    background-color: #18181b !important;
+}
+
+html[data-theme="light"] #container_two .settings-switch-indicator {
+    background-color: #ffffff !important;
+}
+
+html[data-theme="light"] #ANC_on[style*="fill: black"],
+html[data-theme="light"] #trans_on[style*="fill: black"],
+html[data-theme="light"] #anc_off[style*="fill: black"],
+html[data-theme="light"] #bass_on[style*="fill: black"],
+html[data-theme="light"] #bass_off[style*="fill: black"] {
+    fill: #ffffff !important;
+}
+
+html[data-theme="light"] #ANC_on[style*="fill: white"],
+html[data-theme="light"] #trans_on[style*="fill: white"],
+html[data-theme="light"] #anc_off[style*="fill: white"],
+html[data-theme="light"] #bass_on[style*="fill: white"],
+html[data-theme="light"] #bass_off[style*="fill: white"],
+html[data-theme="light"] #container_two svg.fill-white {
+    fill: #18181b !important;
+}
+
+html[data-theme="light"] #container_two svg path[fill="white"],
+html[data-theme="light"] #container_two svg path[fill="#ffffff"],
+html[data-theme="light"] #container_two svg path[fill="#fff"] {
+    fill: #18181b !important;
+}
+
+html[data-theme="light"] #container_two svg[stroke="white"],
+html[data-theme="light"] #container_two svg [stroke="white"] {
+    stroke: #18181b !important;
+}
+
+html[data-theme="light"] #container_two img[src$=".svg"] {
+    filter: brightness(0.15);
+}
+
+html[data-theme="light"] #ring_button button,
+html[data-theme="light"] #ring_button-l,
+html[data-theme="light"] #ring_button-r,
+html[data-theme="light"] #ring_button-c {
+    border-color: rgba(24, 24, 27, 0.22) !important;
+    color: #18181b !important;
+}
+
+html[data-theme="light"] #ring_button-l.ringing-l,
+html[data-theme="light"] #ring_button-r.ringing-r,
+html[data-theme="light"] #ring_button-c.ringing {
+    background-color: #dc2626 !important;
+    border-color: #dc2626 !important;
+    color: #ffffff !important;
+}
+
+html[data-theme="light"] #flat_eq_overlay {
+    background: rgba(244, 244, 246, 0.72) !important;
+}
+
+html[data-theme="light"] #anc_pinch_settings input[type="checkbox"]:checked,
+html[data-theme="light"] #anc_tap_settings input[type="checkbox"]:checked {
+    background-color: #18181b !important;
+}
+
+html[data-theme="light"] #anc_pinch_settings input[type="checkbox"]:checked::before,
+html[data-theme="light"] #anc_tap_settings input[type="checkbox"]:checked::before {
+    background-color: #ffffff !important;
 }

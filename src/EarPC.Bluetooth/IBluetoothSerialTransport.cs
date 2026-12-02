@@ -28,4 +28,12 @@ public interface IBluetoothSerialTransport
     Task<IBluetoothSerialPort> CreatePortAsync(
         BluetoothPortDescriptor descriptor,
         CancellationToken cancellationToken = default);
+
+    async Task<bool> IsDeviceConnectedAsync(string bluetoothAddress, CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<BluetoothPortDescriptor> ports = await DiscoverPairedPortsAsync(
+            [BluetoothProtocolConstants.NothingSppServiceUuid, BluetoothProtocolConstants.FastPairServiceUuid],
+            cancellationToken);
+        return ports.Any(p => p.IsConnected && string.Equals(p.BluetoothAddress, bluetoothAddress, StringComparison.OrdinalIgnoreCase));
+    }
 }

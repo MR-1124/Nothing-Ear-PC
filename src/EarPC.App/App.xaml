@@ -2,9 +2,28 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <Application.Resources>
+        <!-- Mutable Theme Brushes animated by AppThemeService -->
+        <SolidColorBrush x:Key="ThemeWindowBgBrush" Color="#111112" />
+        <SolidColorBrush x:Key="ThemeChromeBgBrush" Color="#141416" />
+        <SolidColorBrush x:Key="ThemeCardBgBrush" Color="#1A1A1E" />
+        <SolidColorBrush x:Key="ThemeElevatedBgBrush" Color="#202025" />
+        <SolidColorBrush x:Key="ThemeBorderBrush" Color="#27272C" />
+        <SolidColorBrush x:Key="ThemeStrongBorderBrush" Color="#3F3F46" />
+        <SolidColorBrush x:Key="ThemePillBgBrush" Color="#1E1E22" />
+        <SolidColorBrush x:Key="ThemeHoverBgBrush" Color="#252529" />
+        <SolidColorBrush x:Key="ThemePressedBgBrush" Color="#323238" />
+        <SolidColorBrush x:Key="ThemeTextPrimaryBrush" Color="#F4F4F5" />
+        <SolidColorBrush x:Key="ThemeTextSecondaryBrush" Color="#D4D4D8" />
+        <SolidColorBrush x:Key="ThemeTextMutedBrush" Color="#A1A1AA" />
+        <SolidColorBrush x:Key="ThemeAccentBtnBgBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="ThemeAccentBtnFgBrush" Color="#09090B" />
+        <SolidColorBrush x:Key="ThemeBatteryFgBrush" Color="#4ADE80" />
+        <SolidColorBrush x:Key="ThemeInputBgBrush" Color="#111113" />
+        <SolidColorBrush x:Key="ThemeSelectedItemBgBrush" Color="#291A1C" />
+
         <Style x:Key="TitleBarActionButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#A1A1AA" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextMutedBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="Height" Value="30" />
@@ -22,11 +41,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#232327" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeHoverBgBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ThemeTextPrimaryBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2E2E33" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemePressedBgBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -36,7 +55,7 @@
 
         <Style x:Key="WindowCaptionButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="#D4D4D8" />
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextSecondaryBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Width" Value="44" />
             <Setter Property="Height" Value="42" />
@@ -50,11 +69,11 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#252529" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeHoverBgBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource ThemeTextPrimaryBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#323238" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemePressedBgBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>

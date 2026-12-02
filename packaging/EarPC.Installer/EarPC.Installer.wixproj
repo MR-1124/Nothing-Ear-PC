@@ -3,7 +3,7 @@
     <InstallerPlatform>x64</InstallerPlatform>
     <OutputName>NothingEarPC-Setup-win-x64</OutputName>
     <PublishDir Condition="'$(PublishDir)' == ''">..\..\dist\installer-payload</PublishDir>
-    <DefineConstants>PublishDir=$(PublishDir);IconPath=..\..\ear-web\res\favicon.ico</DefineConstants>
+    <DefineConstants>PublishDir=$(PublishDir);IconPath=..\..\src\EarPC.App\Assets\app.ico</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
