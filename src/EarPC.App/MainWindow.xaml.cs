@@ -63,6 +63,7 @@ public partial class MainWindow : Window
         TitleBarLightLogo.Source = AppThemeService.LoadEmbeddedPngBitmap("light_mode.png");
 
         ModeBadgeText.Text = environment.IsPortable ? "PORTABLE" : "DESKTOP";
+        VersionBadgeText.Text = $"v{AppThemeService.GetAppVersion()}";
         DevToolsButton.Visibility = debugMode ? Visibility.Visible : Visibility.Collapsed;
 
         if (!smokeTestMode && !mockBtTestMode)
@@ -244,6 +245,7 @@ public partial class MainWindow : Window
 
         string themeInitScript =
             $"window.__earInitialTheme = '{(_settings.IsLightTheme ? "light" : "dark")}';\n" +
+            $"window.__earAppVersion = '{AppThemeService.GetAppVersion()}';\n" +
             $"window.__earRememberedDevices = {BuildRememberedDevicesJson()};";
         await core.AddScriptToExecuteOnDocumentCreatedAsync(themeInitScript);
 

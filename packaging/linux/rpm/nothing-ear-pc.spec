@@ -1,0 +1,52 @@
+%global debug_package %{nil}
+%global _build_id_links none
+%global __strip /bin/true
+
+Name:           nothing-ear-pc
+Version:        %{?_version:%{_version}}%{!?_version:1.1.4}
+Release:        1%{?dist}
+Summary:        Native desktop companion for Nothing and CMF audio devices
+License:        AGPL-3.0-only
+URL:            https://github.com/MR-1124
+
+Requires:       gtk3
+Requires:       webkit2gtk4.1
+Requires:       bluez
+Requires:       xdg-utils
+Requires:       libicu
+
+%description
+Desktop companion for Nothing and CMF earbuds and headphones on Linux.
+Supports ANC/Transparency, Equalizer presets, Ultra Bass, Low Latency,
+Dual Connection, StatusNotifierItem tray flyout, and background auto-connect
+via BlueZ D-Bus RFCOMM.
+
+%install
+rm -rf %{buildroot}
+mkdir -p %{buildroot}/opt/nothing-ear-pc
+mkdir -p %{buildroot}/usr/bin
+mkdir -p %{buildroot}/usr/share/applications
+mkdir -p %{buildroot}/usr/share/metainfo
+mkdir -p %{buildroot}/usr/share/icons/hicolor/256x256/apps
+
+cp -a %{_sourcedir}/payload/* %{buildroot}/opt/nothing-ear-pc/
+chmod 0755 %{buildroot}/opt/nothing-ear-pc/NothingEarPC
+ln -s /opt/nothing-ear-pc/NothingEarPC %{buildroot}/usr/bin/nothing-ear-pc
+install -m 0644 %{_sourcedir}/nothing-ear-pc.desktop %{buildroot}/usr/share/applications/nothing-ear-pc.desktop
+install -m 0644 %{_sourcedir}/io.github.mr1124.nothing_ear_pc.metainfo.xml %{buildroot}/usr/share/metainfo/io.github.mr1124.nothing_ear_pc.metainfo.xml
+install -m 0644 %{_sourcedir}/nothing-ear-pc.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/nothing-ear-pc.png
+
+%pre
+pkill -x NothingEarPC >/dev/null 2>&1 || true
+
+%post
+pkill -x NothingEarPC >/dev/null 2>&1 || true
+update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+
+%files
+/opt/nothing-ear-pc
+/usr/bin/nothing-ear-pc
+/usr/share/applications/nothing-ear-pc.desktop
+/usr/share/metainfo/io.github.mr1124.nothing_ear_pc.metainfo.xml
+/usr/share/icons/hicolor/256x256/apps/nothing-ear-pc.png

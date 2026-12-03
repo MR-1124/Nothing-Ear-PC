@@ -607,7 +607,8 @@
         if (sub && !document.getElementById("mr1124_credit_line")) {
             const credit = document.createElement("div");
             credit.id = "mr1124_credit_line";
-            credit.innerHTML = 'Developed with <span class="credit-heart">&#9829;</span> by <strong>MR-1124</strong>';
+            const ver = window.__earAppVersion ? ` · v${window.__earAppVersion}` : "";
+            credit.innerHTML = `Developed with <span class="credit-heart">&#9829;</span> by <strong>MR-1124</strong>${ver}`;
             sub.appendChild(credit);
         }
     }

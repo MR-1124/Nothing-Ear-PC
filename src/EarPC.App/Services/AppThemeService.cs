@@ -107,6 +107,12 @@ internal static class AppThemeService
         }
     }
 
+    public static string GetAppVersion()
+    {
+        Version? ver = typeof(AppThemeService).Assembly.GetName().Version;
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.1.4";
+    }
+
     public static void AnimateBrush(SolidColorBrush brush, Color targetColor, bool animate)
     {
         if (brush.IsFrozen)
@@ -162,12 +168,22 @@ internal static class AppThemeService
                 continue;
             }
 
-            Color startColor = resources[key] is SolidColorBrush prev ? prev.Color : (isLight ? dark : light);
-            var mutable = new SolidColorBrush(animate ? startColor : target);
-            resources[key] = mutable;
-            if (animate)
+            // Brushes consumed by sealed WPF Styles/ControlTemplates freeze upon lookup.
+            // Attach the animation BEFORE inserting into resources (an animated Freezable cannot be frozen),
+            // and fall back to an explicit target-colored brush if WPF still freezes it synchronously.
+            if (!animate)
             {
-                AnimateBrush(mutable, target, animate: true);
+                resources[key] = new SolidColorBrush(target);
+                continue;
+            }
+
+            Color startColor = resources[key] is SolidColorBrush prev ? prev.Color : (isLight ? dark : light);
+            var mutable = new SolidColorBrush(startColor);
+            AnimateBrush(mutable, target, animate: true);
+            resources[key] = mutable;
+            if (mutable.IsFrozen)
+            {
+                resources[key] = new SolidColorBrush(target);
             }
         }
     }

@@ -1,0 +1,48 @@
+# Maintainer: MR-1124
+pkgname=nothing-ear-pc
+pkgver=1.1.4
+pkgrel=1
+pkgdesc="Native desktop companion for Nothing and CMF audio devices"
+arch=('x86_64' 'aarch64')
+url="https://github.com/MR-1124"
+license=('AGPL-3.0-only')
+depends=('gtk3' 'webkit2gtk-4.1' 'bluez' 'xdg-utils' 'icu')
+makedepends=('dotnet-sdk>=10.0' 'git')
+options=('!strip' '!debug')
+
+build() {
+  cd "${startdir}/../../.."
+  local rid="linux-x64"
+  if [[ "${CARCH}" == "aarch64" ]]; then
+    rid="linux-arm64"
+  fi
+  dotnet publish "src/linux/EarPC.Linux.App/EarPC.Linux.App.csproj" \
+    -c Release \
+    -r "${rid}" \
+    --self-contained true \
+    -p:PublishSingleFile=true \
+    -p:EnableCompressionInSingleFile=true \
+    -p:IncludeNativeLibrariesForSelfExtract=true \
+    -p:DebugType=none \
+    -p:DebugSymbols=false \
+    -o "${srcdir}/publish-${rid}"
+}
+
+package() {
+  local rid="linux-x64"
+  if [[ "${CARCH}" == "aarch64" ]]; then
+    rid="linux-arm64"
+  fi
+
+  install -d "${pkgdir}/opt/nothing-ear-pc" "${pkgdir}/usr/bin"
+  cp -a "${srcdir}/publish-${rid}/." "${pkgdir}/opt/nothing-ear-pc/"
+  chmod 0755 "${pkgdir}/opt/nothing-ear-pc/NothingEarPC"
+  ln -s /opt/nothing-ear-pc/NothingEarPC "${pkgdir}/usr/bin/nothing-ear-pc"
+
+  install -Dm644 "${startdir}/../desktop/nothing-ear-pc.desktop" \
+    "${pkgdir}/usr/share/applications/nothing-ear-pc.desktop"
+  install -Dm644 "${startdir}/../desktop/io.github.mr1124.nothing_ear_pc.metainfo.xml" \
+    "${pkgdir}/usr/share/metainfo/io.github.mr1124.nothing_ear_pc.metainfo.xml"
+  install -Dm644 "${startdir}/../../../icons/dark_mode.png" \
+    "${pkgdir}/usr/share/icons/hicolor/256x256/apps/nothing-ear-pc.png"
+}

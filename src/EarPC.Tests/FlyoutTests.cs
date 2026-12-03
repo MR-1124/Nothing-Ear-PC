@@ -195,4 +195,120 @@ public sealed class FlyoutTests
 
         Assert.Null(threadEx);
     }
+
+    [Fact]
+    public void TrayFlyoutWindow_AnimatedThemeSwitchBackToDarkUpdatesAllResourceBrushesCleanly()
+    {
+        Exception? threadEx = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var window = new TrayFlyoutWindow();
+                try
+                {
+                    // Case A: App starts in Light Mode while flyout is hidden, then user shows flyout and switches back to Dark Mode!
+                    window.ApplyTheme(isLight: true, animate: false);
+                    window.Show();
+                    window.UpdateLayout();
+                    AssertLightBrushes(window);
+                    window.ApplyTheme(isLight: false, animate: true);
+                    PumpDispatcher(400);
+
+                    AssertDarkBrushes(window);
+
+                    // Case B: Mid-animation reversal (Light started -> immediately reversed to Dark -> shown)
+                    window.ApplyTheme(isLight: true, animate: true);
+                    window.ApplyTheme(isLight: false, animate: true);
+                    PumpDispatcher(400);
+
+                    AssertDarkBrushes(window);
+
+                    // Case C: Toggled to Light then Dark WHILE HIDDEN (e.g. from MainWindow/SettingsDialog)
+                    window.Hide();
+                    window.ApplyTheme(isLight: true, animate: true);
+                    window.ApplyTheme(isLight: false, animate: true);
+                    window.Show();
+                    PumpDispatcher(400);
+
+                    AssertDarkBrushes(window);
+
+                    // Case D: Back to Light animated while shown and verify version footer text
+                    window.ApplyTheme(isLight: true, animate: true);
+                    PumpDispatcher(400);
+                    AssertLightBrushes(window);
+                    Assert.Contains("v1.1.4", window.FlyoutVersionText.Text, StringComparison.Ordinal);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            }
+            catch (Exception ex)
+            {
+                threadEx = ex;
+            }
+        });
+
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(threadEx);
+    }
+
+    private static void AssertLightBrushes(TrayFlyoutWindow window)
+    {
+        var primary = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.HeaderDeviceName.Foreground);
+        var bat = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.LeftBatText.Foreground);
+        var author = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.FlyoutCreditAuthorText.Foreground);
+        var eqIcon = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.EqualizerNavBtn.Foreground);
+        var secondary = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.Resources["FlyoutTextSecondaryBrush"]);
+        var btnBg = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.Resources["FlyoutBtnBgBrush"]);
+        var bg = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.Resources["FlyoutBgBrush"]);
+
+        Assert.True(bg.Color.R > 220, $"FlyoutBgBrush stayed dark: {bg.Color}");
+        Assert.True(primary.Color.R < 60, $"HeaderDeviceName.Foreground stayed light: {primary.Color}");
+        Assert.True(bat.Color.R < 60, $"LeftBatText.Foreground stayed light: {bat.Color}");
+        Assert.True(author.Color.R < 60, $"FlyoutCreditAuthorText.Foreground stayed light: {author.Color}");
+        Assert.True(eqIcon.Color.R < 110, $"EqualizerNavBtn.Foreground stayed light: {eqIcon.Color}");
+        Assert.True(secondary.Color.R < 90, $"FlyoutTextSecondaryBrush stayed light: {secondary.Color}");
+        Assert.True(btnBg.Color.R > 210, $"FlyoutBtnBgBrush stayed dark: {btnBg.Color}");
+    }
+
+    private static void AssertDarkBrushes(TrayFlyoutWindow window)
+    {
+        var primary = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.HeaderDeviceName.Foreground);
+        var bat = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.LeftBatText.Foreground);
+        var author = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.FlyoutCreditAuthorText.Foreground);
+        var eqIcon = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.EqualizerNavBtn.Foreground);
+        var secondary = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.Resources["FlyoutTextSecondaryBrush"]);
+        var btnBg = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.Resources["FlyoutBtnBgBrush"]);
+        var bg = Assert.IsType<System.Windows.Media.SolidColorBrush>(window.Resources["FlyoutBgBrush"]);
+
+        Assert.True(bg.Color.R < 40, $"FlyoutBgBrush unexpected: {bg.Color}");
+        Assert.True(primary.Color.R > 200, $"HeaderDeviceName.Foreground stayed dark: {primary.Color}");
+        Assert.True(bat.Color.R > 200, $"LeftBatText.Foreground stayed dark: {bat.Color}");
+        Assert.True(author.Color.R > 200, $"FlyoutCreditAuthorText.Foreground stayed dark: {author.Color}");
+        Assert.True(eqIcon.Color.R > 130, $"EqualizerNavBtn.Foreground stayed dark: {eqIcon.Color}");
+        Assert.True(secondary.Color.R > 180, $"FlyoutTextSecondaryBrush stayed dark: {secondary.Color}");
+        Assert.True(btnBg.Color.R < 50, $"FlyoutBtnBgBrush stayed light: {btnBg.Color}");
+    }
+
+    private static void PumpDispatcher(int ms)
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        var timer = new System.Windows.Threading.DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(ms)
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            frame.Continue = false;
+        };
+        timer.Start();
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+    }
 }
+

@@ -326,6 +326,7 @@
                             <TextBlock Text="&#x2665;" FontSize="10.5" Foreground="#D71921" VerticalAlignment="Center" />
                             <TextBlock Text=" by " FontSize="10.5" Foreground="{DynamicResource FlyoutTextMutedBrush}" VerticalAlignment="Center" />
                             <TextBlock x:Name="FlyoutCreditAuthorText" Text="MR-1124" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource FlyoutTextPrimaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="FlyoutVersionText" Text=" · v1.1.4" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource FlyoutTextMutedBrush}" VerticalAlignment="Center" />
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -389,7 +390,7 @@
                 <UniformGrid Columns="2" Margin="0,0,0,10">
                     <Button x:Name="QsInEarBtn" Style="{StaticResource FlyoutTileStyle}" Margin="0,0,4,6" Padding="9,8" Click="QsInEar_Click">
                         <StackPanel Orientation="Horizontal">
-                            <Border x:Name="QsInEarIconBox" Width="28" Height="28" CornerRadius="7" Background="#27272E" Margin="0,0,8,0">
+                            <Border x:Name="QsInEarIconBox" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource FlyoutBtnBgBrush}" Margin="0,0,8,0">
                                 <TextBlock x:Name="QsInEarIcon" Text="&#xE7F6;" FontFamily="Segoe MDL2 Assets" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
@@ -401,7 +402,7 @@
 
                     <Button x:Name="QsLowLatencyBtn" Style="{StaticResource FlyoutTileStyle}" Margin="4,0,0,6" Padding="9,8" Click="QsLowLatency_Click">
                         <StackPanel Orientation="Horizontal">
-                            <Border x:Name="QsLowLatencyIconBox" Width="28" Height="28" CornerRadius="7" Background="#27272E" Margin="0,0,8,0">
+                            <Border x:Name="QsLowLatencyIconBox" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource FlyoutBtnBgBrush}" Margin="0,0,8,0">
                                 <TextBlock x:Name="QsLowLatencyIcon" Text="&#xE945;" FontFamily="Segoe MDL2 Assets" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
@@ -413,7 +414,7 @@
 
                     <Button x:Name="QsSpatialBtn" Style="{StaticResource FlyoutTileStyle}" Margin="0,0,4,6" Padding="9,8" Click="QsSpatial_Click">
                         <StackPanel Orientation="Horizontal">
-                            <Border x:Name="QsSpatialIconBox" Width="28" Height="28" CornerRadius="7" Background="#27272E" Margin="0,0,8,0">
+                            <Border x:Name="QsSpatialIconBox" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource FlyoutBtnBgBrush}" Margin="0,0,8,0">
                                 <TextBlock x:Name="QsSpatialIcon" Text="&#xE902;" FontFamily="Segoe MDL2 Assets" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
@@ -425,7 +426,7 @@
 
                     <Button x:Name="QsDualBtn" Style="{StaticResource FlyoutTileStyle}" Margin="4,0,0,6" Padding="9,8" Click="QsDual_Click">
                         <StackPanel Orientation="Horizontal">
-                            <Border x:Name="QsDualIconBox" Width="28" Height="28" CornerRadius="7" Background="#27272E" Margin="0,0,8,0">
+                            <Border x:Name="QsDualIconBox" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource FlyoutBtnBgBrush}" Margin="0,0,8,0">
                                 <TextBlock x:Name="QsDualIcon" Text="&#xE8EA;" FontFamily="Segoe MDL2 Assets" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
@@ -437,7 +438,7 @@
 
                     <Button x:Name="QsFindBtn" Style="{StaticResource FlyoutTileStyle}" Margin="0,0,4,0" Padding="9,8" Click="QsFind_Click">
                         <StackPanel Orientation="Horizontal">
-                            <Border x:Name="QsFindIconBox" Width="28" Height="28" CornerRadius="7" Background="#27272E" Margin="0,0,8,0">
+                            <Border x:Name="QsFindIconBox" Width="28" Height="28" CornerRadius="7" Background="{DynamicResource FlyoutBtnBgBrush}" Margin="0,0,8,0">
                                 <TextBlock x:Name="QsFindIcon" Text="&#xE767;" FontFamily="Segoe MDL2 Assets" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Border>
                             <StackPanel VerticalAlignment="Center">
@@ -521,7 +522,7 @@
                             <TextBlock x:Name="QsFirmwareText" Text="—" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource FlyoutTextSecondaryBrush}" HorizontalAlignment="Right" />
                         </Grid>
                         <Grid>
-                            <TextBlock x:Name="QsAppVersionText" Text="App version 1.1.0" FontSize="11" Foreground="{DynamicResource FlyoutTextMutedBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            <TextBlock x:Name="QsAppVersionText" Text="App version 1.1.4" FontSize="11" Foreground="{DynamicResource FlyoutTextMutedBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
                             <Button HorizontalAlignment="Right" Cursor="Hand" Click="OpenMainApp_Click">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">

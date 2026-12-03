@@ -598,7 +598,7 @@
         </section>
 
         <footer class="hub-footer">
-            <span>Developed with <span class="footer-heart">&#9829;</span> by <strong style="color: var(--hub-text);">MR-1124</strong> · Unofficial companion app, not affiliated with Nothing Technology Limited.</span>
+            <span>Developed with <span class="footer-heart">&#9829;</span> by <strong style="color: var(--hub-text);">MR-1124</strong><span id="hub-app-version"></span> · Unofficial companion app, not affiliated with Nothing Technology Limited.</span>
             <div class="footer-links">
                 <a href="https://github.com/MR-1124/Nothing-Ear-PC/issues" target="_blank" rel="noopener noreferrer">Report Issue</a>
                 <a href="https://buymeacoffee.com/mr1124" target="_blank" rel="noopener noreferrer">Support</a>
@@ -1031,6 +1031,10 @@
         }
 
         window.addEventListener("DOMContentLoaded", () => {
+            const verEl = document.getElementById("hub-app-version");
+            if (verEl && window.__earAppVersion) {
+                verEl.textContent = ` · v${window.__earAppVersion}`;
+            }
             renderDevices();
 
             document.querySelectorAll(".filter-pill").forEach(btn => {

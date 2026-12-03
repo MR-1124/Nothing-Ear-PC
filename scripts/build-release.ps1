@@ -21,7 +21,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "dotnet test failed with exit code $LASTEXITCODE" }
     }
 
-    $DistDir = Join-Path $RepoRoot "dist"
+    $DistDir = Join-Path $RepoRoot "dist\windows"
     New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 
     $PortableExeOut = Join-Path $DistDir "NothingEarPC-Portable-win-x64.exe"

@@ -1,0 +1,2064 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using EarPC.Bluetooth;
+using EarPC.Linux.App.Dialogs;
+using EarPC.Linux.App.Interop;
+using EarPC.Linux.App.Tray;
+using EarPC.Linux.Bluetooth;
+using EarPC.Linux.Core;
+
+namespace EarPC.Linux.App;
+
+internal sealed class LinuxMainWindow
+{
+    private const string CustomScheme = LinuxVirtualAssetRouter.CustomScheme;
+    private const string StartUrl = LinuxVirtualAssetRouter.CustomOrigin + "/index.html";
+
+    private static readonly LinuxGtkInterop.SourceFunc IdleTrampoline = ExecuteMarshaledAction;
+
+    private readonly AppEnvironment _appEnv;
+    private readonly LinuxVirtualAssetRouter _assetRouter = new();
+    private readonly ProtocolDiagnosticsLog _diagnostics = new();
+    private readonly List<Delegate> _pinnedDelegates = [];
+
+    private readonly bool _debugMode;
+    private readonly bool _smokeTestMode;
+    private readonly bool _mockBtTestMode;
+    private readonly bool _useMockTransport;
+    private readonly bool _startInTray;
+
+    private AppSettings _settings = new();
+    private SerialBridgeHost? _serialBridge;
+    private BlueZTransport? _blueZTransport;
+    private IAsyncDisposable? _transportDisposable;
+    private MockNothingBluetoothTransport? _mockTransport;
+    private BlueZConnectionMonitor? _connectionMonitor;
+    private StatusNotifierItemTrayService? _trayService;
+    private LinuxTrayFlyoutWindow? _flyoutWindow;
+    private FlyoutState _latestFlyoutState = FlyoutState.Disconnected;
+    private string? _activeBluetoothAddress;
+    private string? _pendingConnectionError;
+    private bool _isOnHomeHub = true;
+    private bool _forceExit;
+
+    private IntPtr _window;
+    private IntPtr _headerBar;
+    private IntPtr _headerIcon;
+    private IntPtr _contextLabel;
+    private IntPtr _batteryLabel;
+    private IntPtr _themeButton;
+    private IntPtr _cssProvider;
+    private IntPtr _webContext;
+    private IntPtr _webView;
+    private IntPtr _darkWindowPixbuf;
+    private IntPtr _lightWindowPixbuf;
+    private IntPtr _darkHeaderPixbuf;
+    private IntPtr _lightHeaderPixbuf;
+    private IntPtr _darkFlyoutPixbuf;
+    private IntPtr _lightFlyoutPixbuf;
+
+    private bool _smokeProbeDispatched;
+    private bool _mockBtConnectTriggered;
+    private bool _mockBtPhaseVerified;
+    private bool _mockBtDisconnectTested;
+    private int _exitCode;
+
+    public LinuxMainWindow(
+        AppEnvironment appEnv,
+        bool debugMode,
+        bool smokeTestMode,
+        bool mockBtTestMode = false,
+        bool mockMode = false,
+        bool startInTray = false)
+    {
+        _appEnv = appEnv;
+        _debugMode = debugMode;
+        _smokeTestMode = smokeTestMode;
+        _mockBtTestMode = mockBtTestMode;
+        _useMockTransport = mockBtTestMode || mockMode;
+        _startInTray = startInTray;
+    }
+
+    public void RequestRestoreFromTray()
+    {
+        if (_window == IntPtr.Zero)
+        {
+            return;
+        }
+
+        MarshalToGtk(RestoreFromTray);
+    }
+
+    public int Run()
+    {
+        LinuxGtkInterop.EnsureInitialized();
+
+        var argc = 0;
+        var argv = IntPtr.Zero;
+        if (!LinuxGtkInterop.gtk_init_check(ref argc, ref argv))
+        {
+            Console.Error.WriteLine("[EarPC Linux] Failed to initialize GTK display. Ensure DISPLAY or WAYLAND_DISPLAY is set (or run under xvfb-run).");
+            return 1;
+        }
+
+        _appEnv.EnsureDirectoriesExist();
+        _settings = AppSettingsStore.Load(_appEnv);
+
+        LoadWindowIcons();
+        BuildCssProvider();
+        BuildWebKitView();
+        BuildSerialBridge();
+        BuildGtkWindow();
+        InitializeTrayAndAutoConnect();
+        ApplyTheme(_settings.Theme, persist: false, pushToWeb: false);
+
+        if (_smokeTestMode || _mockBtTestMode)
+        {
+            var timeoutMs = _mockBtTestMode ? 25000u : 15000u;
+            var timeoutCb = PinDelegate<LinuxGtkInterop.SourceFunc>(_ =>
+            {
+                Console.Error.WriteLine($"[EarPC Linux] {(_mockBtTestMode ? "Mock-BT test" : "Smoke test")} timed out.");
+                _exitCode = 1;
+                ForceExit();
+                return 0;
+            });
+            LinuxGtkInterop.g_timeout_add(timeoutMs, timeoutCb, IntPtr.Zero);
+        }
+
+        if (_startInTray && !_smokeTestMode && !_mockBtTestMode)
+        {
+            LinuxGtkInterop.gtk_widget_show_all(_window);
+            LinuxGtkInterop.gtk_widget_hide(_batteryLabel);
+            LinuxGtkInterop.gtk_widget_hide(_window);
+        }
+        else
+        {
+            LinuxGtkInterop.gtk_widget_show_all(_window);
+            LinuxGtkInterop.gtk_widget_hide(_batteryLabel);
+        }
+
+        LinuxGtkInterop.webkit_web_view_load_uri(_webView, StartUrl);
+
+        LinuxGtkInterop.gtk_main();
+
+        DisposeServicesSync();
+        CleanupNativeResources();
+        return _exitCode;
+    }
+
+    private void BuildSerialBridge()
+    {
+        IBluetoothSerialTransport transport;
+        if (_useMockTransport)
+        {
+            _mockTransport = new MockNothingBluetoothTransport();
+            transport = _mockTransport;
+        }
+        else
+        {
+            var blueZ = new BlueZTransport();
+            _blueZTransport = blueZ;
+            _transportDisposable = blueZ;
+            transport = blueZ;
+        }
+
+        IDevicePicker picker = _mockBtTestMode
+            ? new AutoSelectFirstDevicePicker()
+            : new LinuxDevicePicker(
+                () => _window,
+                () => _settings.IsLightTheme,
+                OpenBluetoothSettings,
+                MarshalToGtk);
+
+        _serialBridge = new SerialBridgeHost(
+            transport,
+            picker,
+            new WebKitBridgeMessenger(this),
+            _diagnostics);
+
+        _serialBridge.DeviceAuthorized += choice =>
+        {
+            if (_mockBtTestMode || _smokeTestMode)
+            {
+                return;
+            }
+
+            MarshalToGtk(() =>
+            {
+                _pendingConnectionError = null;
+                _activeBluetoothAddress = choice.BluetoothAddress;
+                _settings.LastDeviceName = choice.DeviceName;
+                _settings.LastDeviceAddress = choice.BluetoothAddress;
+                AppSettingsStore.Save(_appEnv, _settings);
+            });
+        };
+
+        _serialBridge.ErrorOccurred += err =>
+        {
+            if (_mockBtTestMode || _smokeTestMode)
+            {
+                return;
+            }
+
+            MarshalToGtk(() =>
+            {
+                _pendingConnectionError = err;
+                var currentUri = GetCurrentWebViewUri();
+                if (currentUri.Contains("index.html", StringComparison.OrdinalIgnoreCase))
+                {
+                    var msgJson = JsonSerializer.Serialize(err);
+                    EvaluateJavaScript($"window.showHostConnectionError?.({msgJson});");
+                }
+            });
+        };
+    }
+
+    private void InitializeTrayAndAutoConnect()
+    {
+        if (_smokeTestMode || _mockBtTestMode)
+        {
+            return;
+        }
+
+        try
+        {
+            XdgAutostartService.SetEnabled(_settings.StartWithWindows, isPortable: _appEnv.IsPortable);
+        }
+        catch
+        {
+            // Non-fatal in read-only environments.
+        }
+
+        _flyoutWindow = new LinuxTrayFlyoutWindow(_darkFlyoutPixbuf, _lightFlyoutPixbuf);
+        _flyoutWindow.CommandRequested += cmd => MarshalToGtk(() =>
+        {
+            var json = JsonSerializer.Serialize(cmd);
+            EvaluateJavaScript($"window.earDesktop?.executeFlyoutCommand({json});");
+        });
+        _flyoutWindow.OpenMainWindowRequested += () => MarshalToGtk(RestoreFromTray);
+        _flyoutWindow.ConnectRequested += () => MarshalToGtk(() =>
+        {
+            RestoreFromTray();
+            EvaluateJavaScript("document.getElementById('scan_button')?.click();");
+        });
+        _flyoutWindow.OpenSettingsRequested += () => MarshalToGtk(OpenSettingsDialog);
+        _flyoutWindow.ThemeToggleRequested += () => MarshalToGtk(() =>
+        {
+            var nextTheme = LinuxDesktopBridgeHelpers.NormalizeTheme(_settings.Theme) == "dark" ? "light" : "dark";
+            ApplyTheme(nextTheme, persist: true, pushToWeb: true);
+        });
+        _flyoutWindow.QuitRequested += () => MarshalToGtk(ForceExit);
+
+        _trayService = new StatusNotifierItemTrayService();
+        _trayService.ActivateRequested += () => MarshalToGtk(() => _flyoutWindow?.ToggleNearCursor(_settings.IsLightTheme));
+        _trayService.OpenWindowRequested += () => MarshalToGtk(RestoreFromTray);
+        _trayService.BluetoothSettingsRequested += () => MarshalToGtk(OpenBluetoothSettings);
+        _trayService.QuitRequested += () => MarshalToGtk(ForceExit);
+
+        _ = Task.Run(() => _trayService.InitializeAsync(_darkWindowPixbuf, _lightWindowPixbuf, _settings.IsLightTheme));
+
+        if (_serialBridge is not null)
+        {
+            _connectionMonitor = new BlueZConnectionMonitor(
+                _serialBridge,
+                () => _settings,
+                () => _isOnHomeHub && !_forceExit,
+                (choice, remembered) =>
+                {
+                    var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    MarshalToGtk(() =>
+                    {
+                        try
+                        {
+                            if (!_isOnHomeHub || _serialBridge is null || _serialBridge.HasOpenPorts || _webView == IntPtr.Zero)
+                            {
+                                return;
+                            }
+
+                            _serialBridge.AuthorizeDeviceChoice(choice);
+                            var payloadJson = JsonSerializer.Serialize(new
+                            {
+                                bluetoothAddress = choice.BluetoothAddress,
+                                deviceName = string.IsNullOrWhiteSpace(choice.DeviceName) ? remembered.DeviceName : choice.DeviceName,
+                                sku = remembered.Sku,
+                                modelJson = remembered.ModelJson
+                            });
+                            EvaluateJavaScript($"window.earDesktopAutoConnect?.({payloadJson});");
+                        }
+                        finally
+                        {
+                            tcs.TrySetResult();
+                        }
+                    });
+                    return tcs.Task;
+                });
+            _connectionMonitor.Start();
+        }
+    }
+
+    private void RestoreFromTray()
+    {
+        if (_window == IntPtr.Zero)
+        {
+            return;
+        }
+
+        LinuxGtkInterop.gtk_widget_show(_window);
+        LinuxGtkInterop.gtk_window_present(_window);
+    }
+
+    private void ForceExit()
+    {
+        _forceExit = true;
+        _flyoutWindow?.Destroy();
+        if (_window != IntPtr.Zero)
+        {
+            LinuxGtkInterop.gtk_widget_destroy(_window);
+            _window = IntPtr.Zero;
+        }
+        else
+        {
+            LinuxGtkInterop.gtk_main_quit();
+        }
+    }
+
+    private void BuildGtkWindow()
+    {
+        _window = LinuxGtkInterop.gtk_window_new(LinuxGtkInterop.GtkWindowToplevel);
+        LinuxGtkInterop.gtk_window_set_title(_window, "Nothing Ear (PC)");
+        LinuxGtkInterop.gtk_window_set_default_size(_window, 1060, 780);
+        LinuxGtkInterop.gtk_widget_set_size_request(_window, 760, 560);
+        LinuxGtkInterop.gtk_window_set_position(_window, LinuxGtkInterop.GtkWindowPositionCenter);
+
+        var deleteCb = PinDelegate<LinuxGtkInterop.DeleteEventCallback>((_, _, _) =>
+        {
+            if (!_forceExit && !_smokeTestMode && !_mockBtTestMode &&
+                _settings.CloseToTray && (_trayService?.IsTrayHostAvailable ?? false))
+            {
+                LinuxGtkInterop.gtk_widget_hide(_window);
+                return true;
+            }
+
+            return false;
+        });
+        LinuxGtkInterop.g_signal_connect_data(
+            _window,
+            "delete-event",
+            Marshal.GetFunctionPointerForDelegate(deleteCb),
+            IntPtr.Zero,
+            IntPtr.Zero,
+            0);
+
+        var winStateCb = PinDelegate<LinuxGtkInterop.WindowStateEventCallback>((_, evPtr, _) =>
+        {
+            if (!_forceExit && !_smokeTestMode && !_mockBtTestMode &&
+                _settings.MinimizeToTray && (_trayService?.IsTrayHostAvailable ?? false) && evPtr != IntPtr.Zero)
+            {
+                var state = Marshal.PtrToStructure<LinuxGtkInterop.GdkEventWindowState>(evPtr);
+                if ((state.ChangedMask & LinuxGtkInterop.GdkWindowStateIconified) != 0 &&
+                    (state.NewWindowState & LinuxGtkInterop.GdkWindowStateIconified) != 0)
+                {
+                    LinuxGtkInterop.gtk_widget_hide(_window);
+                }
+            }
+
+            return false;
+        });
+        LinuxGtkInterop.g_signal_connect_data(
+            _window,
+            "window-state-event",
+            Marshal.GetFunctionPointerForDelegate(winStateCb),
+            IntPtr.Zero,
+            IntPtr.Zero,
+            0);
+
+        var destroyCb = PinDelegate<LinuxGtkInterop.DestroyCallback>((_, _) =>
+        {
+            LinuxGtkInterop.gtk_main_quit();
+        });
+        LinuxGtkInterop.g_signal_connect_data(
+            _window,
+            "destroy",
+            Marshal.GetFunctionPointerForDelegate(destroyCb),
+            IntPtr.Zero,
+            IntPtr.Zero,
+            0);
+
+        _headerBar = LinuxGtkInterop.gtk_header_bar_new();
+        LinuxGtkInterop.gtk_header_bar_set_show_close_button(_headerBar, true);
+        AddCssClass(_headerBar, "ear-headerbar");
+
+        // Left: App icon + Title + Mode badge + Context & Battery pills
+        var leftBox = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationHorizontal, 8);
+        LinuxGtkInterop.gtk_widget_set_valign(leftBox, LinuxGtkInterop.GtkAlignCenter);
+
+        _headerIcon = LinuxGtkInterop.gtk_image_new_from_pixbuf(_darkHeaderPixbuf);
+        LinuxGtkInterop.gtk_widget_set_valign(_headerIcon, LinuxGtkInterop.GtkAlignCenter);
+        LinuxGtkInterop.gtk_box_pack_start(leftBox, _headerIcon, false, false, 2);
+
+        var titleLabel = LinuxGtkInterop.gtk_label_new("NOTHING EAR (PC)");
+        LinuxGtkInterop.gtk_widget_set_valign(titleLabel, LinuxGtkInterop.GtkAlignCenter);
+        AddCssClass(titleLabel, "ear-title");
+        LinuxGtkInterop.gtk_box_pack_start(leftBox, titleLabel, false, false, 0);
+
+        var badgeText = _appEnv.IsPortable ? "PORTABLE" : "LINUX";
+        var badgeLabel = LinuxGtkInterop.gtk_label_new(badgeText);
+        LinuxGtkInterop.gtk_widget_set_valign(badgeLabel, LinuxGtkInterop.GtkAlignCenter);
+        AddCssClass(badgeLabel, "ear-badge");
+        AddCssClass(badgeLabel, "ear-mode-pill");
+        LinuxGtkInterop.gtk_box_pack_start(leftBox, badgeLabel, false, false, 0);
+
+        var versionLabel = LinuxGtkInterop.gtk_label_new($"v{LinuxDesktopBridgeHelpers.GetAppVersion()}");
+        LinuxGtkInterop.gtk_widget_set_valign(versionLabel, LinuxGtkInterop.GtkAlignCenter);
+        AddCssClass(versionLabel, "ear-badge");
+        LinuxGtkInterop.gtk_box_pack_start(leftBox, versionLabel, false, false, 0);
+
+        _contextLabel = LinuxGtkInterop.gtk_label_new("Connection Hub");
+        LinuxGtkInterop.gtk_widget_set_valign(_contextLabel, LinuxGtkInterop.GtkAlignCenter);
+        AddCssClass(_contextLabel, "ear-badge");
+        AddCssClass(_contextLabel, "ear-context-pill");
+        LinuxGtkInterop.gtk_box_pack_start(leftBox, _contextLabel, false, false, 0);
+
+        _batteryLabel = LinuxGtkInterop.gtk_label_new(string.Empty);
+        LinuxGtkInterop.gtk_widget_set_valign(_batteryLabel, LinuxGtkInterop.GtkAlignCenter);
+        AddCssClass(_batteryLabel, "ear-battery-pill");
+        LinuxGtkInterop.gtk_box_pack_start(leftBox, _batteryLabel, false, false, 0);
+
+        LinuxGtkInterop.gtk_header_bar_pack_start(_headerBar, leftBox);
+
+        // Blank custom title so centered GTK header label doesn't duplicate left title.
+        var emptyTitle = LinuxGtkInterop.gtk_label_new(string.Empty);
+        LinuxGtkInterop.gtk_header_bar_set_custom_title(_headerBar, emptyTitle);
+
+        // Right: Navigation & utility actions
+        var rightBox = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationHorizontal, 6);
+        LinuxGtkInterop.gtk_widget_set_valign(rightBox, LinuxGtkInterop.GtkAlignCenter);
+        AddHeaderButton(rightBox, "Home", "Return to Device Hub", () =>
+        {
+            LinuxGtkInterop.webkit_web_view_load_uri(_webView, StartUrl);
+        });
+        AddHeaderButton(rightBox, "Bluetooth", "Open Linux Bluetooth Settings", OpenBluetoothSettings);
+        AddHeaderButton(rightBox, "Reload", "Reload UI", () =>
+        {
+            LinuxGtkInterop.webkit_web_view_reload(_webView);
+        });
+
+        _themeButton = AddHeaderButton(rightBox, "Light", "Toggle Light / Dark theme", () =>
+        {
+            var nextTheme = LinuxDesktopBridgeHelpers.NormalizeTheme(_settings.Theme) == "dark" ? "light" : "dark";
+            ApplyTheme(nextTheme, persist: true, pushToWeb: true);
+        });
+
+        AddHeaderButton(rightBox, "Flyout", "Open Quick Control Tray Flyout", () =>
+        {
+            _flyoutWindow?.ToggleNearCursor(_settings.IsLightTheme);
+        });
+
+        AddHeaderButton(rightBox, "Settings", "Application Settings & Diagnostics", OpenSettingsDialog);
+
+        if (_debugMode)
+        {
+            AddHeaderButton(rightBox, "DevTools", "Open WebKit Inspector", () =>
+            {
+                var inspector = LinuxGtkInterop.webkit_web_view_get_inspector(_webView);
+                if (inspector != IntPtr.Zero)
+                {
+                    LinuxGtkInterop.webkit_web_inspector_show(inspector);
+                }
+            });
+        }
+
+        LinuxGtkInterop.gtk_header_bar_pack_end(_headerBar, rightBox);
+        LinuxGtkInterop.gtk_window_set_titlebar(_window, _headerBar);
+
+        var rootBox = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationVertical, 0);
+        LinuxGtkInterop.gtk_box_pack_start(rootBox, _webView, true, true, 0);
+        LinuxGtkInterop.gtk_container_add(_window, rootBox);
+    }
+
+    private IntPtr AddHeaderButton(IntPtr container, string label, string tooltip, Action onClick)
+    {
+        var button = LinuxGtkInterop.gtk_button_new_with_label(label);
+        LinuxGtkInterop.gtk_widget_set_valign(button, LinuxGtkInterop.GtkAlignCenter);
+        LinuxGtkInterop.gtk_widget_set_tooltip_text(button, tooltip);
+        AddCssClass(button, "ear-header-btn");
+
+        var cb = PinDelegate<LinuxGtkInterop.ButtonClickedCallback>((_, _) => onClick());
+        LinuxGtkInterop.g_signal_connect_data(
+            button,
+            "clicked",
+            Marshal.GetFunctionPointerForDelegate(cb),
+            IntPtr.Zero,
+            IntPtr.Zero,
+            0);
+
+        LinuxGtkInterop.gtk_box_pack_start(container, button, false, false, 0);
+        return button;
+    }
+
+    private void BuildWebKitView()
+    {
+        _webContext = CreateWebContext();
+
+        var uriSchemeCb = PinDelegate<LinuxGtkInterop.UriSchemeRequestCallback>(HandleUriSchemeRequest);
+        LinuxGtkInterop.webkit_web_context_register_uri_scheme(
+            _webContext,
+            CustomScheme,
+            uriSchemeCb,
+            IntPtr.Zero,
+            IntPtr.Zero);
+
+        var securityManager = LinuxGtkInterop.webkit_web_context_get_security_manager(_webContext);
+        if (securityManager != IntPtr.Zero)
+        {
+            LinuxGtkInterop.webkit_security_manager_register_uri_scheme_as_secure(securityManager, CustomScheme);
+            LinuxGtkInterop.webkit_security_manager_register_uri_scheme_as_cors_enabled(securityManager, CustomScheme);
+        }
+
+        _webView = LinuxGtkInterop.webkit_web_view_new_with_context(_webContext);
+
+        var settings = LinuxGtkInterop.webkit_web_view_get_settings(_webView);
+        if (settings != IntPtr.Zero)
+        {
+            LinuxGtkInterop.webkit_settings_set_enable_developer_extras(settings, _debugMode);
+            if (Program.ShouldUseSoftwareWebKitCompositing())
+            {
+                LinuxGtkInterop.webkit_settings_set_hardware_acceleration_policy(
+                    settings,
+                    LinuxGtkInterop.WebKitHardwareAccelerationPolicyNever);
+            }
+        }
+
+        var ucm = LinuxGtkInterop.webkit_web_view_get_user_content_manager(_webView);
+        if (ucm != IntPtr.Zero)
+        {
+            var shimSource = _assetRouter.TryGetEmbeddedResource("desktop-ui/linux-bridge-shim.js", out var shimBytes)
+                ? Encoding.UTF8.GetString(shimBytes)
+                : string.Empty;
+
+            var serialPolyfillSource = _assetRouter.TryGetEmbeddedResource("desktop-ui/serial-polyfill.js", out var serialBytes)
+                ? Encoding.UTF8.GetString(serialBytes)
+                : null;
+
+            var bootstrapScript = LinuxDesktopBridgeHelpers.BuildStartupBootstrapScript(
+                shimSource,
+                _settings.Theme,
+                _settings.RememberedDevices,
+                serialPolyfillSource);
+
+            var userScript = LinuxGtkInterop.webkit_user_script_new(
+                bootstrapScript,
+                LinuxGtkInterop.WebKitUserContentInjectAllFrames,
+                LinuxGtkInterop.WebKitUserScriptInjectAtDocumentStart,
+                IntPtr.Zero,
+                IntPtr.Zero);
+            LinuxGtkInterop.webkit_user_content_manager_add_script(ucm, userScript);
+            LinuxGtkInterop.webkit_user_script_unref(userScript);
+
+            LinuxGtkInterop.webkit_user_content_manager_register_script_message_handler(ucm, "earHost");
+
+            var msgCb = PinDelegate<LinuxGtkInterop.ScriptMessageReceivedCallback>(HandleScriptMessageReceived);
+            LinuxGtkInterop.g_signal_connect_data(
+                ucm,
+                "script-message-received::earHost",
+                Marshal.GetFunctionPointerForDelegate(msgCb),
+                IntPtr.Zero,
+                IntPtr.Zero,
+                0);
+        }
+
+        var loadCb = PinDelegate<LinuxGtkInterop.LoadChangedCallback>(HandleLoadChanged);
+        LinuxGtkInterop.g_signal_connect_data(
+            _webView,
+            "load-changed",
+            Marshal.GetFunctionPointerForDelegate(loadCb),
+            IntPtr.Zero,
+            IntPtr.Zero,
+            0);
+
+        var policyCb = PinDelegate<LinuxGtkInterop.DecidePolicyCallback>(HandleDecidePolicy);
+        LinuxGtkInterop.g_signal_connect_data(
+            _webView,
+            "decide-policy",
+            Marshal.GetFunctionPointerForDelegate(policyCb),
+            IntPtr.Zero,
+            IntPtr.Zero,
+            0);
+    }
+
+    private IntPtr CreateWebContext()
+    {
+        if (_smokeTestMode || _mockBtTestMode)
+        {
+            return LinuxGtkInterop.webkit_web_context_new_ephemeral();
+        }
+
+        try
+        {
+            var webKitDataDir = Path.Combine(_appEnv.DataDirectory, "WebKit", "data");
+            var webKitCacheDir = Path.Combine(_appEnv.DataDirectory, "WebKit", "cache");
+            Directory.CreateDirectory(webKitDataDir);
+            Directory.CreateDirectory(webKitCacheDir);
+
+            var managerType = LinuxGtkInterop.webkit_website_data_manager_get_type();
+            if (managerType != 0)
+            {
+                var manager = CreateWebsiteDataManager(managerType, webKitDataDir, webKitCacheDir);
+                if (manager != IntPtr.Zero)
+                {
+                    var context = LinuxGtkInterop.webkit_web_context_new_with_website_data_manager(manager);
+                    LinuxGtkInterop.g_object_unref(manager);
+                    if (context != IntPtr.Zero)
+                    {
+                        return context;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[EarPC Linux] Falling back to ephemeral WebKit context: {ex.Message}");
+        }
+
+        return LinuxGtkInterop.webkit_web_context_new_ephemeral();
+    }
+
+    private static IntPtr CreateWebsiteDataManager(nuint managerType, string dataDir, string cacheDir)
+    {
+        const nuint GTypeString = 16 << 2;
+        const int GValueSize = 24;
+
+        var propNames = new IntPtr[2];
+        var gValues = Marshal.AllocHGlobal(GValueSize * 2);
+        try
+        {
+            for (var i = 0; i < GValueSize * 2; i++)
+            {
+                Marshal.WriteByte(gValues, i, 0);
+            }
+
+            propNames[0] = Marshal.StringToCoTaskMemUTF8("base-data-directory");
+            propNames[1] = Marshal.StringToCoTaskMemUTF8("base-cache-directory");
+
+            var val0 = gValues;
+            var val1 = IntPtr.Add(gValues, GValueSize);
+            LinuxGtkInterop.g_value_init(val0, GTypeString);
+            LinuxGtkInterop.g_value_set_string(val0, dataDir);
+            LinuxGtkInterop.g_value_init(val1, GTypeString);
+            LinuxGtkInterop.g_value_set_string(val1, cacheDir);
+
+            var manager = LinuxGtkInterop.g_object_new_with_properties(managerType, 2, propNames, gValues);
+            LinuxGtkInterop.g_value_unset(val0);
+            LinuxGtkInterop.g_value_unset(val1);
+            return manager;
+        }
+        finally
+        {
+            if (propNames[0] != IntPtr.Zero) Marshal.FreeCoTaskMem(propNames[0]);
+            if (propNames[1] != IntPtr.Zero) Marshal.FreeCoTaskMem(propNames[1]);
+            Marshal.FreeHGlobal(gValues);
+        }
+    }
+
+    private void HandleUriSchemeRequest(IntPtr request, IntPtr userData)
+    {
+        var uriPtr = LinuxGtkInterop.webkit_uri_scheme_request_get_uri(request);
+        var uriString = Marshal.PtrToStringUTF8(uriPtr) ?? string.Empty;
+
+        if (_assetRouter.TryResolve(uriString, out var asset))
+        {
+            var len = asset.Content.Length;
+            var nativeBuf = len > 0
+                ? LinuxGtkInterop.g_malloc((nuint)len)
+                : LinuxGtkInterop.g_malloc(1);
+            if (len > 0)
+            {
+                Marshal.Copy(asset.Content, 0, nativeBuf, len);
+            }
+
+            var stream = LinuxGtkInterop.g_memory_input_stream_new_from_data(
+                nativeBuf,
+                len,
+                LinuxGtkInterop.GetGFreePointer());
+            LinuxGtkInterop.webkit_uri_scheme_request_finish(request, stream, len, asset.ContentType);
+            LinuxGtkInterop.g_object_unref(stream);
+            return;
+        }
+
+        var domain = LinuxGtkInterop.g_quark_from_string("earpc-uri-scheme");
+        var err = LinuxGtkInterop.g_error_new_literal(domain, 404, $"Asset not found for URI '{uriString}'.");
+        LinuxGtkInterop.webkit_uri_scheme_request_finish_error(request, err);
+        LinuxGtkInterop.g_error_free(err);
+    }
+
+    private void HandleScriptMessageReceived(IntPtr manager, IntPtr jsResult, IntPtr userData)
+    {
+        var jscValue = LinuxGtkInterop.webkit_javascript_result_get_js_value(jsResult);
+        if (jscValue == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var strPtr = LinuxGtkInterop.jsc_value_to_string(jscValue);
+        if (strPtr == IntPtr.Zero)
+        {
+            return;
+        }
+
+        string rawJson;
+        try
+        {
+            rawJson = Marshal.PtrToStringUTF8(strPtr) ?? string.Empty;
+        }
+        finally
+        {
+            LinuxGtkInterop.g_free(strPtr);
+        }
+
+        if (string.IsNullOrWhiteSpace(rawJson))
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (_serialBridge is not null && await _serialBridge.HandleWebMessageAsync(rawJson).ConfigureAwait(false))
+                {
+                    if (rawJson.Contains("\"serial:close\"", StringComparison.Ordinal))
+                    {
+                        _connectionMonitor?.NotifyDeviceDisconnectedManually(_activeBluetoothAddress);
+                    }
+                    return;
+                }
+
+                MarshalToGtk(() => DispatchHostWebMessage(rawJson));
+            }
+            catch (Exception ex)
+            {
+                if (_debugMode)
+                {
+                    Console.Error.WriteLine($"[EarPC Linux] Web message error: {ex.Message}");
+                }
+            }
+        });
+    }
+
+    private void DispatchHostWebMessage(string rawJson)
+    {
+        if (!LinuxDesktopBridgeHelpers.TryParseHostMessageType(rawJson, out var type, out var doc) || doc is null)
+        {
+            return;
+        }
+
+        using (doc)
+        {
+            switch (type)
+            {
+                case "smokeCheck":
+                    HandleSmokeCheckPayload(doc.RootElement);
+                    break;
+                case "mockBtVerified":
+                    if (_mockBtTestMode)
+                    {
+                        HandleMockBtVerified(doc.RootElement);
+                    }
+                    break;
+                case "setTheme":
+                case "themeChanged":
+                    if (doc.RootElement.TryGetProperty("theme", out var themeProp) &&
+                        themeProp.ValueKind == JsonValueKind.String)
+                    {
+                        ApplyTheme(themeProp.GetString(), persist: true, pushToWeb: false);
+                    }
+                    break;
+                case "openBluetoothSettings":
+                    OpenBluetoothSettings();
+                    break;
+                case "openDiagnostics":
+                    ShowDiagnosticsInfo();
+                    break;
+                case "deviceRecognized":
+                    HandleDeviceRecognized(doc.RootElement);
+                    break;
+                case "contextChanged":
+                    if (doc.RootElement.TryGetProperty("label", out var labelEl) &&
+                        labelEl.GetString() is { Length: > 0 } label)
+                    {
+                        LinuxGtkInterop.gtk_label_set_text(_contextLabel, label);
+                    }
+                    break;
+                case "deviceStatus":
+                    UpdateLiveDeviceStatus(doc.RootElement);
+                    break;
+                case "flyoutState":
+                    if (doc.RootElement.TryGetProperty("state", out var stateEl))
+                    {
+                        var parsed = JsonSerializer.Deserialize<FlyoutState>(stateEl.GetRawText());
+                        if (parsed is not null)
+                        {
+                            _latestFlyoutState = parsed;
+                            _flyoutWindow?.UpdateState(parsed);
+                        }
+                    }
+                    break;
+                case "showMainWindow":
+                    RestoreFromTray();
+                    break;
+                case "openExternalUrl":
+                    if (doc.RootElement.TryGetProperty("url", out var urlProp))
+                    {
+                        OpenExternalUrl(urlProp.GetString());
+                    }
+                    break;
+                case "openSettings":
+                    OpenSettingsDialog();
+                    break;
+                case "getInitialState":
+                case "requestState":
+                    PostJsonToWeb(new
+                    {
+                        type = "hostState",
+                        platform = "linux",
+                        theme = _settings.Theme,
+                        rememberedDevices = _settings.RememberedDevices,
+                        isPortable = _appEnv.IsPortable,
+                        bluetoothSupported = true
+                    });
+                    break;
+            }
+        }
+    }
+
+    private void HandleDeviceRecognized(JsonElement root)
+    {
+        if (_mockBtTestMode || _smokeTestMode)
+        {
+            return;
+        }
+
+        var btAddress = root.TryGetProperty("bluetoothAddress", out var addrEl) ? addrEl.GetString() ?? "" : "";
+        if (string.IsNullOrWhiteSpace(btAddress))
+        {
+            btAddress = _activeBluetoothAddress ?? _settings.LastDeviceAddress ?? "";
+        }
+
+        var deviceName = root.TryGetProperty("deviceName", out var nameEl) ? nameEl.GetString() ?? "" : "";
+        if (string.IsNullOrWhiteSpace(deviceName))
+        {
+            deviceName = _settings.LastDeviceName ?? "";
+        }
+
+        var sku = root.TryGetProperty("sku", out var skuEl) ? skuEl.GetString() ?? "" : "";
+        var modelBase = root.TryGetProperty("modelBase", out var baseEl) ? baseEl.GetString() ?? "" : "";
+        var modelJson = root.TryGetProperty("modelJson", out var mjEl) ? mjEl.GetString() ?? "" : "";
+
+        if (string.IsNullOrWhiteSpace(sku) || string.IsNullOrWhiteSpace(modelJson))
+        {
+            return;
+        }
+
+        _settings.UpsertRememberedDevice(btAddress, deviceName, sku, modelBase, modelJson);
+        AppSettingsStore.Save(_appEnv, _settings);
+
+        var rememberedJson = JsonSerializer.Serialize(_settings.RememberedDevices);
+        EvaluateJavaScript($"window.__earRememberedDevices = {rememberedJson};");
+    }
+
+    private void UpdateLiveDeviceStatus(JsonElement payload)
+    {
+        var model = payload.TryGetProperty("model", out var mEl) ? mEl.GetString() ?? "" : "";
+        var battery = payload.TryGetProperty("batterySummary", out var bEl) ? bEl.GetString() ?? "" : "";
+        if (!string.IsNullOrWhiteSpace(battery))
+        {
+            LinuxGtkInterop.gtk_label_set_text(_batteryLabel, battery);
+            LinuxGtkInterop.gtk_widget_show(_batteryLabel);
+        }
+        else
+        {
+            LinuxGtkInterop.gtk_widget_hide(_batteryLabel);
+        }
+
+        var traySummary = string.IsNullOrWhiteSpace(model)
+            ? "Connected"
+            : string.IsNullOrWhiteSpace(battery) ? model : $"{model} · {battery}";
+        _trayService?.UpdateStatus(traySummary);
+    }
+
+    private void HandleLoadChanged(IntPtr webView, int loadEvent, IntPtr userData)
+    {
+        if (loadEvent != LinuxGtkInterop.WebKitLoadFinished)
+        {
+            return;
+        }
+
+        var currentUri = GetCurrentWebViewUri();
+        _isOnHomeHub = currentUri.Contains("index.html", StringComparison.OrdinalIgnoreCase);
+
+        if (_isOnHomeHub)
+        {
+            _latestFlyoutState = FlyoutState.Disconnected;
+            _flyoutWindow?.UpdateState(_latestFlyoutState);
+            _trayService?.UpdateStatus("Disconnected");
+            LinuxGtkInterop.gtk_widget_hide(_batteryLabel);
+        }
+
+        if (!string.IsNullOrEmpty(_pendingConnectionError) &&
+            currentUri.Contains("index.html", StringComparison.OrdinalIgnoreCase))
+        {
+            var msgJson = JsonSerializer.Serialize(_pendingConnectionError);
+            _pendingConnectionError = null;
+            EvaluateJavaScript($"window.showHostConnectionError?.({msgJson});");
+        }
+
+        EvaluateJavaScript(LinuxDesktopBridgeHelpers.BuildApplyThemeScript(_settings.Theme));
+
+        if (_mockBtTestMode)
+        {
+            RunMockBtVerificationStep(currentUri);
+            return;
+        }
+
+        if (_smokeTestMode && !_smokeProbeDispatched)
+        {
+            _smokeProbeDispatched = true;
+            const string probeScript = """
+                (() => {
+                  const report = async () => {
+                    let routeOk = false;
+                    try {
+                      const res = await fetch('/MainControl_twos');
+                      routeOk = res.ok;
+                    } catch {
+                      routeOk = false;
+                    }
+                    window.chrome?.webview?.postMessage({
+                      type: 'smokeCheck',
+                      hasBridge: Boolean(window.chrome?.webview && window.earDesktop),
+                      hasSerialPolyfill: 'serial' in navigator,
+                      hasConnectButton: Boolean(document.querySelector('#scan_button-c')),
+                      deviceCount: document.querySelectorAll('[data-device-card]').length,
+                      mainControlRouteOk: routeOk,
+                      href: window.location.href
+                    });
+                  };
+                  setTimeout(report, 150);
+                })();
+                """;
+            EvaluateJavaScript(probeScript);
+        }
+    }
+
+    private void RunMockBtVerificationStep(string currentUri)
+    {
+        if (!_mockBtConnectTriggered &&
+            currentUri.Contains("index.html", StringComparison.OrdinalIgnoreCase))
+        {
+            _mockBtConnectTriggered = true;
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(250).ConfigureAwait(false);
+                MarshalToGtk(() => EvaluateJavaScript("document.getElementById('scan_button')?.click();"));
+            });
+            return;
+        }
+
+        if (_mockBtDisconnectTested &&
+            currentUri.Contains("index.html", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("[EarPC Linux MockBT] Disconnect recovery back to index.html succeeded.");
+            LinuxGtkInterop.gtk_main_quit();
+            return;
+        }
+
+        if (currentUri.Contains("MainControl_twos", StringComparison.OrdinalIgnoreCase))
+        {
+            const string verifyScript = """
+                (() => {
+                  const deadline = Date.now() + 7000;
+                  const timer = setInterval(() => {
+                    const fw = (document.getElementById('settings_subtitle_firmware')?.textContent || '').trim();
+                    const batL = (document.getElementById('battery-l')?.textContent || '').trim();
+                    const batR = (document.getElementById('battery-r')?.textContent || '').trim();
+                    const prod = (document.getElementById('prod_name')?.textContent || '').trim();
+                    const overlay = document.getElementById('device_loading_overlay');
+                    const overlayHidden = !overlay || window.getComputedStyle(overlay).display === 'none';
+                    if ((overlayHidden && fw === '1.0.1.54' && batL.includes('85') && batR.includes('90')) || Date.now() > deadline) {
+                      clearInterval(timer);
+                      if (window.earDesktop && typeof window.earDesktop.executeFlyoutCommand === 'function') {
+                        window.earDesktop.executeFlyoutCommand({ action: 'selectEqMode', index: 1 });
+                        window.earDesktop.executeFlyoutCommand({ action: 'setAncMode', mode: 'on' });
+                        window.earDesktop.executeFlyoutCommand({ action: 'setAncStrength', strength: 'low' });
+                        window.earDesktop.executeFlyoutCommand({ action: 'setAncStrength', strength: 'high' });
+                      }
+                      const rightArrow = document.getElementById('right-arrow');
+                      if (rightArrow) {
+                        rightArrow.click();
+                        setTimeout(() => { rightArrow.click(); }, 250);
+                      }
+                      if (window.earDesktop && typeof window.earDesktop.applyTheme === 'function') {
+                        window.earDesktop.applyTheme('light');
+                      }
+                      setTimeout(() => {
+                        const p1 = document.getElementById('page_1_container');
+                        const p2 = document.getElementById('page_2_container');
+                        const p3 = document.getElementById('page_3_container');
+                        const op1 = p1 ? parseFloat(window.getComputedStyle(p1).opacity || '1') : -1;
+                        const op2 = p2 ? parseFloat(window.getComputedStyle(p2).opacity || '1') : -1;
+                        const op3 = p3 ? parseFloat(window.getComputedStyle(p3).opacity || '0') : -1;
+                        const themeVal = document.documentElement.dataset.theme || '';
+                        const hasCredit = !!document.getElementById('mr1124_credit_line');
+                        window.chrome?.webview?.postMessage({
+                          type: 'mockBtVerified',
+                          firmware: fw,
+                          batteryLeft: batL,
+                          batteryRight: batR,
+                          prodName: prod,
+                          op1,
+                          op2,
+                          op3,
+                          carouselPage: window.__earCurrentCarouselPage ?? -1,
+                          inlineOp1: p1 ? p1.style.opacity : '',
+                          inlineOp3: p3 ? p3.style.opacity : '',
+                          themeVal,
+                          hasCredit
+                        });
+                      }, 850);
+                    }
+                  }, 100);
+                })();
+                """;
+            EvaluateJavaScript(verifyScript);
+        }
+    }
+
+    private void HandleMockBtVerified(JsonElement payload)
+    {
+        if (_mockBtPhaseVerified)
+        {
+            return;
+        }
+        _mockBtPhaseVerified = true;
+
+        var fw = payload.TryGetProperty("firmware", out var fwEl) ? fwEl.GetString() ?? "" : "";
+        var batL = payload.TryGetProperty("batteryLeft", out var blEl) ? blEl.GetString() ?? "" : "";
+        var batR = payload.TryGetProperty("batteryRight", out var brEl) ? brEl.GetString() ?? "" : "";
+        var prodName = payload.TryGetProperty("prodName", out var prodEl) ? prodEl.GetString() ?? "" : "";
+        var op1 = payload.TryGetProperty("op1", out var o1El) ? o1El.GetDouble() : -1;
+        var op2 = payload.TryGetProperty("op2", out var o2El) ? o2El.GetDouble() : -1;
+        var op3 = payload.TryGetProperty("op3", out var o3El) ? o3El.GetDouble() : -1;
+        var carouselPage = payload.TryGetProperty("carouselPage", out var cpEl) ? cpEl.GetInt32() : -1;
+        var inlineOp1 = payload.TryGetProperty("inlineOp1", out var io1El) ? io1El.GetString() ?? "" : "";
+        var inlineOp3 = payload.TryGetProperty("inlineOp3", out var io3El) ? io3El.GetString() ?? "" : "";
+        var themeVal = payload.TryGetProperty("themeVal", out var thEl) ? thEl.GetString() ?? "" : "";
+        var hasCredit = payload.TryGetProperty("hasCredit", out var crEl) && crEl.GetBoolean();
+
+        var hasEqSet = _mockTransport?.ReceivedSppCommands.Any(c => c.Command == 0xF010 && c.Payload.Length > 0 && c.Payload[0] == 3) == true;
+        var hasAncSet = _mockTransport?.ReceivedSppCommands.Any(c => c.Command == 0xF00F) == true;
+        var hasAncHighSet = _mockTransport?.ReceivedSppCommands.Any(c => c.Command == 0xF00F && c.Payload.Length >= 2 && c.Payload[0] == 0x01 && c.Payload[1] == 0x01) == true;
+        var hasCleanCarousel = carouselPage == 2 &&
+                               (op1 < 0.05 || inlineOp1 == "0") &&
+                               op2 < 0.05 &&
+                               (op3 > 0.9 || inlineOp3 == "1");
+        var hasThemeAndCredit = themeVal == "light" && hasCredit;
+        var hasFlyoutState = _latestFlyoutState.IsConnected &&
+                             _latestFlyoutState.Battery.Left == 85 &&
+                             _latestFlyoutState.Battery.Right == 90 &&
+                             _latestFlyoutState.Equalizer.Supported &&
+                             _latestFlyoutState.Equalizer.Modes.Count >= 4 &&
+                             _latestFlyoutState.Anc.Supported &&
+                             _latestFlyoutState.Anc.Mode == "on" &&
+                             _latestFlyoutState.Anc.Strength == "high";
+
+        Console.WriteLine(
+            $"[EarPC Linux MockBT] prod='{prodName}' fw={fw} batL='{batL}' batR='{batR}' eq={hasEqSet} anc={hasAncSet} ancHigh={hasAncHighSet} carousel=({op1:F2},{op2:F2},{op3:F2}) page={carouselPage} inline=({inlineOp1},{inlineOp3}) theme={themeVal} credit={hasCredit} flyout={hasFlyoutState}");
+
+        if (fw != "1.0.1.54" || !batL.Contains("85", StringComparison.Ordinal) || !batR.Contains("90", StringComparison.Ordinal) ||
+            !hasEqSet || !hasAncSet || !hasAncHighSet || !hasCleanCarousel || !hasThemeAndCredit || !hasFlyoutState)
+        {
+            Console.Error.WriteLine("[EarPC Linux MockBT] Verification assertion failed.");
+            _exitCode = 1;
+            LinuxGtkInterop.gtk_main_quit();
+            return;
+        }
+
+        _mockBtDisconnectTested = true;
+        _mockTransport?.SimulateRemoteDisconnect();
+
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(4500).ConfigureAwait(false);
+            MarshalToGtk(() =>
+            {
+                if (_mockBtDisconnectTested &&
+                    !GetCurrentWebViewUri().Contains("index.html", StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.Error.WriteLine("[EarPC Linux MockBT] Timed out waiting for disconnect redirect back to index.html.");
+                    _exitCode = 1;
+                    LinuxGtkInterop.gtk_main_quit();
+                }
+            });
+        });
+    }
+
+    private bool HandleDecidePolicy(IntPtr webView, IntPtr decision, int decisionType, IntPtr userData)
+    {
+        if (decisionType != LinuxGtkInterop.WebKitPolicyDecisionTypeNavigationAction &&
+            decisionType != LinuxGtkInterop.WebKitPolicyDecisionTypeNewWindowAction)
+        {
+            return false;
+        }
+
+        var action = LinuxGtkInterop.webkit_navigation_policy_decision_get_navigation_action(decision);
+        if (action == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var req = LinuxGtkInterop.webkit_navigation_action_get_request(action);
+        var uriString = req != IntPtr.Zero
+            ? Marshal.PtrToStringUTF8(LinuxGtkInterop.webkit_uri_request_get_uri(req))
+            : null;
+
+        if (string.IsNullOrWhiteSpace(uriString))
+        {
+            return false;
+        }
+
+        if (uriString.StartsWith(LinuxVirtualAssetRouter.CustomOrigin, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        LinuxGtkInterop.webkit_policy_decision_ignore(decision);
+        OpenExternalUrl(uriString);
+        return true;
+    }
+
+    private void HandleSmokeCheckPayload(JsonElement root)
+    {
+        var hasBridge = root.TryGetProperty("hasBridge", out var b) && b.GetBoolean();
+        var hasSerial = root.TryGetProperty("hasSerialPolyfill", out var s) && s.GetBoolean();
+        var hasButton = root.TryGetProperty("hasConnectButton", out var btn) && btn.GetBoolean();
+        var routeOk = root.TryGetProperty("mainControlRouteOk", out var r) && r.GetBoolean();
+        var deviceCount = root.TryGetProperty("deviceCount", out var d) ? d.GetInt32() : 0;
+
+        Console.WriteLine(
+            $"[EarPC Linux Smoke] webkit4.1={LinuxGtkInterop.IsWebKit41Active} bridge={hasBridge} serial={hasSerial} button={hasButton} routeOk={routeOk} devices={deviceCount}");
+
+        _exitCode = hasBridge && hasSerial && hasButton && routeOk && deviceCount > 0 ? 0 : 1;
+        LinuxGtkInterop.gtk_main_quit();
+    }
+
+    private void ApplyTheme(string? requestedTheme, bool persist, bool pushToWeb)
+    {
+        var normalized = LinuxDesktopBridgeHelpers.NormalizeTheme(requestedTheme);
+        _settings.Theme = normalized;
+        if (persist)
+        {
+            AppSettingsStore.Save(_appEnv, _settings);
+        }
+
+        if (_window != IntPtr.Zero)
+        {
+            var isDark = normalized == "dark";
+            var windowContext = LinuxGtkInterop.gtk_widget_get_style_context(_window);
+            var barContext = LinuxGtkInterop.gtk_widget_get_style_context(_headerBar);
+
+            if (isDark)
+            {
+                LinuxGtkInterop.gtk_style_context_remove_class(windowContext, "ear-light");
+                LinuxGtkInterop.gtk_style_context_add_class(windowContext, "ear-dark");
+                LinuxGtkInterop.gtk_style_context_remove_class(barContext, "ear-light");
+                LinuxGtkInterop.gtk_style_context_add_class(barContext, "ear-dark");
+            }
+            else
+            {
+                LinuxGtkInterop.gtk_style_context_remove_class(windowContext, "ear-dark");
+                LinuxGtkInterop.gtk_style_context_add_class(windowContext, "ear-light");
+                LinuxGtkInterop.gtk_style_context_remove_class(barContext, "ear-dark");
+                LinuxGtkInterop.gtk_style_context_add_class(barContext, "ear-light");
+            }
+
+            if (_themeButton != IntPtr.Zero)
+            {
+                LinuxGtkInterop.gtk_button_set_label(_themeButton, isDark ? "Light" : "Dark");
+            }
+
+            var windowIcon = isDark ? _darkWindowPixbuf : _lightWindowPixbuf;
+            if (windowIcon != IntPtr.Zero)
+            {
+                LinuxGtkInterop.gtk_window_set_icon(_window, windowIcon);
+            }
+
+            var headerIcon = isDark ? _darkHeaderPixbuf : _lightHeaderPixbuf;
+            if (_headerIcon != IntPtr.Zero && headerIcon != IntPtr.Zero)
+            {
+                LinuxGtkInterop.gtk_image_set_from_pixbuf(_headerIcon, headerIcon);
+            }
+        }
+
+        _trayService?.SetTheme(normalized == "light");
+        _flyoutWindow?.ApplyTheme(normalized == "light");
+
+        if (pushToWeb)
+        {
+            EvaluateJavaScript(LinuxDesktopBridgeHelpers.BuildApplyThemeScript(normalized));
+        }
+    }
+
+    private void PostJsonToWeb(object payload)
+    {
+        var json = JsonSerializer.Serialize(payload);
+        EvaluateJavaScript(LinuxDesktopBridgeHelpers.BuildReceiveHostMessageScript(json));
+    }
+
+    private void PostRawJsonToWeb(string json)
+    {
+        EvaluateJavaScript(LinuxDesktopBridgeHelpers.BuildReceiveHostMessageScript(json));
+    }
+
+    private void EvaluateJavaScript(string script)
+    {
+        if (_webView == IntPtr.Zero || string.IsNullOrWhiteSpace(script))
+        {
+            return;
+        }
+
+        LinuxGtkInterop.webkit_web_view_run_javascript(_webView, script, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    private string GetCurrentWebViewUri()
+    {
+        if (_webView == IntPtr.Zero)
+        {
+            return string.Empty;
+        }
+
+        var ptr = LinuxGtkInterop.webkit_web_view_get_uri(_webView);
+        return ptr != IntPtr.Zero ? (Marshal.PtrToStringUTF8(ptr) ?? string.Empty) : string.Empty;
+    }
+
+    private void MarshalToGtk(Action action)
+    {
+        var handle = GCHandle.Alloc(action);
+        LinuxGtkInterop.g_idle_add(IdleTrampoline, GCHandle.ToIntPtr(handle));
+    }
+
+    private static int ExecuteMarshaledAction(IntPtr userData)
+    {
+        var handle = GCHandle.FromIntPtr(userData);
+        try
+        {
+            if (handle.Target is Action action)
+            {
+                action();
+            }
+        }
+        finally
+        {
+            handle.Free();
+        }
+
+        return 0;
+    }
+
+    private void LoadWindowIcons()
+    {
+        _darkWindowPixbuf = LoadEmbeddedPixbuf("desktop-ui/icons/dark_mode.png", 64);
+        _lightWindowPixbuf = LoadEmbeddedPixbuf("desktop-ui/icons/light_mode.png", 64);
+        _darkHeaderPixbuf = LoadEmbeddedPixbuf("desktop-ui/icons/dark_mode.png", 20);
+        _lightHeaderPixbuf = LoadEmbeddedPixbuf("desktop-ui/icons/light_mode.png", 20);
+        _darkFlyoutPixbuf = LoadEmbeddedPixbuf("desktop-ui/icons/dark_mode.png", 28);
+        _lightFlyoutPixbuf = LoadEmbeddedPixbuf("desktop-ui/icons/light_mode.png", 28);
+    }
+
+    private IntPtr LoadEmbeddedPixbuf(string logicalName, int size)
+    {
+        if (!_assetRouter.TryGetEmbeddedResource(logicalName, out var bytes) || bytes.Length == 0)
+        {
+            return IntPtr.Zero;
+        }
+
+        var loader = LinuxGtkInterop.gdk_pixbuf_loader_new();
+        if (loader == IntPtr.Zero)
+        {
+            return IntPtr.Zero;
+        }
+
+        try
+        {
+            if (!LinuxGtkInterop.gdk_pixbuf_loader_write(loader, bytes, (nuint)bytes.Length, out var writeErr))
+            {
+                if (writeErr != IntPtr.Zero) LinuxGtkInterop.g_error_free(writeErr);
+                return IntPtr.Zero;
+            }
+
+            if (!LinuxGtkInterop.gdk_pixbuf_loader_close(loader, out var closeErr))
+            {
+                if (closeErr != IntPtr.Zero) LinuxGtkInterop.g_error_free(closeErr);
+                return IntPtr.Zero;
+            }
+
+            var rawPixbuf = LinuxGtkInterop.gdk_pixbuf_loader_get_pixbuf(loader);
+            if (rawPixbuf == IntPtr.Zero)
+            {
+                return IntPtr.Zero;
+            }
+
+            var scaled = LinuxGtkInterop.gdk_pixbuf_scale_simple(rawPixbuf, size, size, LinuxGtkInterop.GdkInterpBilinear);
+            if (scaled != IntPtr.Zero)
+            {
+                return scaled;
+            }
+
+            LinuxGtkInterop.g_object_ref(rawPixbuf);
+            return rawPixbuf;
+        }
+        finally
+        {
+            LinuxGtkInterop.g_object_unref(loader);
+        }
+    }
+
+    private void BuildCssProvider()
+    {
+        const string css = """
+            * {
+              outline-width: 0;
+              outline-style: none;
+            }
+            window.ear-dark, headerbar.ear-dark, window.ear-picker-window.ear-dark {
+              background-color: #111114;
+              background-image: none;
+              color: #F4F4F6;
+              border-bottom: 1px solid #26262B;
+            }
+            window.ear-light, headerbar.ear-light, window.ear-picker-window.ear-light {
+              background-color: #FFFFFF;
+              background-image: none;
+              color: #111114;
+              border-bottom: 1px solid #E4E4E9;
+            }
+            headerbar.ear-dark {
+              min-height: 44px;
+              padding: 4px 10px;
+              box-shadow: none;
+            }
+            headerbar.ear-light {
+              min-height: 44px;
+              padding: 4px 10px;
+              box-shadow: none;
+            }
+            window.ear-dark label,
+            headerbar.ear-dark label,
+            headerbar.ear-dark label.ear-title,
+            window.ear-picker-window.ear-dark label {
+              color: #F4F4F6;
+              text-shadow: none;
+            }
+            window.ear-light label,
+            headerbar.ear-light label,
+            headerbar.ear-light label.ear-title,
+            window.ear-picker-window.ear-light label {
+              color: #111114;
+              text-shadow: none;
+            }
+            label.ear-title {
+              font-weight: 700;
+              letter-spacing: 0.7px;
+              font-size: 12px;
+            }
+            headerbar.ear-dark button.titlebutton,
+            headerbar.ear-dark button.titlebutton:backdrop {
+              background-color: #1E1E24;
+              background-image: none;
+              color: #E4E4E7;
+              border: 1px solid #2E2E36;
+              border-radius: 999px;
+              min-height: 24px;
+              min-width: 24px;
+              padding: 2px;
+              margin: 0 2px;
+              box-shadow: none;
+              text-shadow: none;
+              -gtk-icon-shadow: none;
+            }
+            headerbar.ear-dark button.titlebutton image {
+              color: #E4E4E7;
+            }
+            headerbar.ear-dark button.titlebutton:hover {
+              background-color: #2B2B34;
+              color: #FFFFFF;
+            }
+            headerbar.ear-dark button.titlebutton.close:hover {
+              background-color: #D71921;
+              border-color: #D71921;
+              color: #FFFFFF;
+            }
+            headerbar.ear-light button.titlebutton,
+            headerbar.ear-light button.titlebutton:backdrop {
+              background-color: #F2F2F6;
+              background-image: none;
+              color: #18181B;
+              border: 1px solid #D8D8E0;
+              border-radius: 999px;
+              min-height: 24px;
+              min-width: 24px;
+              padding: 2px;
+              margin: 0 2px;
+              box-shadow: none;
+              text-shadow: none;
+              -gtk-icon-shadow: none;
+            }
+            headerbar.ear-light button.titlebutton image {
+              color: #18181B;
+            }
+            headerbar.ear-light button.titlebutton:hover {
+              background-color: #E4E4EC;
+              color: #09090B;
+            }
+            headerbar.ear-light button.titlebutton.close:hover {
+              background-color: #D71921;
+              border-color: #D71921;
+              color: #FFFFFF;
+            }
+            label.ear-badge,
+            .ear-badge {
+              min-height: 0;
+              min-width: 0;
+              font-family: monospace;
+              font-size: 10px;
+              font-weight: 700;
+              letter-spacing: 0.5px;
+              padding: 2px 9px;
+              border-radius: 999px;
+            }
+            headerbar.ear-dark label.ear-badge,
+            headerbar.ear-dark .ear-badge {
+              background-color: #1E1E24;
+              color: #D4D4D8;
+              border: 1px solid #2E2E36;
+            }
+            headerbar.ear-light label.ear-badge,
+            headerbar.ear-light .ear-badge {
+              background-color: #F2F2F6;
+              color: #27272A;
+              border: 1px solid #DCDCE3;
+            }
+            headerbar.ear-dark label.ear-mode-pill {
+              background-color: #281316;
+              color: #FDA4AF;
+              border-color: #5C1D24;
+            }
+            headerbar.ear-light label.ear-mode-pill {
+              background-color: #FEE2E2;
+              color: #B91C1C;
+              border-color: #FECACA;
+            }
+            label.ear-battery-pill,
+            .ear-battery-pill {
+              min-height: 0;
+              min-width: 0;
+              font-family: monospace;
+              font-size: 10px;
+              font-weight: 700;
+              padding: 2px 9px;
+              border-radius: 999px;
+              background-color: #153824;
+              color: #4ADE80;
+              border: 1px solid #1E5636;
+            }
+            headerbar.ear-light label.ear-battery-pill,
+            headerbar.ear-light .ear-battery-pill {
+              background-color: #DCFCE7;
+              color: #15803D;
+              border: 1px solid #BBF7D0;
+            }
+            button.ear-header-btn,
+            .ear-header-btn {
+              min-height: 0;
+              min-width: 0;
+              padding: 4px 10px;
+              border-radius: 8px;
+              font-size: 12px;
+              font-weight: 600;
+              box-shadow: none;
+              text-shadow: none;
+              background-image: none;
+            }
+            .ear-dark button.ear-header-btn,
+            .ear-dark .ear-header-btn {
+              background-color: #1E1E24;
+              color: #F4F4F6;
+              border: 1px solid #2E2E36;
+            }
+            .ear-dark button.ear-header-btn label {
+              color: #F4F4F6;
+            }
+            .ear-dark button.ear-header-btn:hover,
+            .ear-dark .ear-header-btn:hover {
+              background-color: #2A2A32;
+              border-color: #3E3E49;
+            }
+            .ear-light button.ear-header-btn,
+            .ear-light .ear-header-btn {
+              background-color: #F4F4F7;
+              color: #111114;
+              border: 1px solid #DCDCE3;
+            }
+            .ear-light button.ear-header-btn label {
+              color: #111114;
+            }
+            .ear-light button.ear-header-btn:hover,
+            .ear-light .ear-header-btn:hover {
+              background-color: #E7E7EE;
+              border-color: #C9C9D4;
+            }
+            window.ear-picker-window button {
+              min-height: 0;
+              padding: 5px 12px;
+              border-radius: 8px;
+              background-image: none;
+              box-shadow: none;
+              text-shadow: none;
+            }
+            window.ear-picker-window.ear-dark button {
+              background-color: #1E1E24;
+              color: #F4F4F6;
+              border: 1px solid #2E2E36;
+            }
+            window.ear-picker-window.ear-light button {
+              background-color: #F4F4F7;
+              color: #111114;
+              border: 1px solid #D4D4DC;
+            }
+            window.ear-picker-window.ear-dark button.ear-primary-btn {
+              background-color: #F4F4F5;
+              color: #09090B;
+              border-color: #FFFFFF;
+            }
+            window.ear-picker-window.ear-dark button.ear-primary-btn label {
+              color: #09090B;
+            }
+            window.ear-picker-window.ear-light button.ear-primary-btn {
+              background-color: #18181B;
+              color: #FFFFFF;
+              border-color: #18181B;
+            }
+            window.ear-picker-window.ear-light button.ear-primary-btn label {
+              color: #FFFFFF;
+            }
+            .ear-primary-btn {
+              font-weight: 700;
+            }
+            .ear-picker-heading {
+              font-size: 15px;
+              font-weight: 700;
+            }
+            .ear-picker-subtitle {
+              font-size: 12px;
+              opacity: 0.78;
+            }
+            .ear-picker-list {
+              background-color: transparent;
+            }
+            .ear-picker-name {
+              font-size: 13px;
+              font-weight: 600;
+            }
+            .ear-picker-detail {
+              font-size: 11px;
+              opacity: 0.72;
+            }
+            .ear-picker-empty {
+              font-size: 12px;
+              padding: 24px;
+              opacity: 0.8;
+            }
+            .ear-status-connected {
+              font-size: 10px;
+              font-weight: 700;
+              padding: 3px 8px;
+              border-radius: 999px;
+              background-color: #153824;
+              color: #4ADE80;
+            }
+            .ear-status-paired {
+              font-size: 10px;
+              font-weight: 600;
+              padding: 3px 8px;
+              border-radius: 999px;
+              background-color: #27272A;
+              color: #A1A1AA;
+            }
+            window.ear-flyout-window.ear-dark {
+              background-color: #121215;
+              background-image: none;
+              color: #F4F4F6;
+              border: 1px solid #2C2C33;
+            }
+            window.ear-flyout-window.ear-light {
+              background-color: #F8F8FA;
+              background-image: none;
+              color: #18181B;
+              border: 1px solid #D4D4DC;
+            }
+            .ear-flyout-card {
+              padding: 10px;
+              border-radius: 10px;
+            }
+            .ear-dark .ear-flyout-card {
+              background-color: #1B1B20;
+              border: 1px solid #282830;
+            }
+            .ear-light .ear-flyout-card {
+              background-color: #FFFFFF;
+              border: 1px solid #E2E2E8;
+            }
+            .ear-flyout-title {
+              font-size: 13px;
+              font-weight: 700;
+            }
+            .ear-flyout-subtitle {
+              font-size: 11px;
+              opacity: 0.78;
+            }
+            .ear-flyout-section {
+              font-size: 11px;
+              font-weight: 700;
+              opacity: 0.85;
+            }
+            button.ear-flyout-seg,
+            .ear-flyout-seg {
+              min-height: 0;
+              min-width: 0;
+              padding: 5px 8px;
+              border-radius: 8px;
+              font-size: 11px;
+              font-weight: 600;
+              box-shadow: none;
+              text-shadow: none;
+              background-image: none;
+            }
+            .ear-dark button.ear-flyout-seg,
+            .ear-dark .ear-flyout-seg {
+              background-color: #1C1C22;
+              color: #D4D4D8;
+              border: 1px solid #2B2B34;
+            }
+            .ear-dark button.ear-flyout-seg label {
+              color: #D4D4D8;
+            }
+            .ear-light button.ear-flyout-seg,
+            .ear-light .ear-flyout-seg {
+              background-color: #EFEFF4;
+              color: #18181B;
+              border: 1px solid #D8D8E2;
+            }
+            .ear-light button.ear-flyout-seg label {
+              color: #18181B;
+            }
+            .ear-dark button.ear-seg-active,
+            .ear-dark .ear-seg-active {
+              background-color: #F4F4F5;
+              color: #09090B;
+              border: 1px solid #FFFFFF;
+              font-weight: 700;
+            }
+            .ear-dark button.ear-seg-active label {
+              color: #09090B;
+            }
+            .ear-light button.ear-seg-active,
+            .ear-light .ear-seg-active {
+              background-color: #18181B;
+              color: #FFFFFF;
+              border: 1px solid #18181B;
+              font-weight: 700;
+            }
+            .ear-light button.ear-seg-active label {
+              color: #FFFFFF;
+            }
+            button.ear-flyout-accent-btn,
+            .ear-flyout-accent-btn {
+              min-height: 0;
+              padding: 7px 12px;
+              border-radius: 999px;
+              font-weight: 700;
+              font-size: 12px;
+              background-image: none;
+              box-shadow: none;
+              text-shadow: none;
+            }
+            .ear-dark button.ear-flyout-accent-btn,
+            .ear-dark .ear-flyout-accent-btn {
+              background-color: #FFFFFF;
+              color: #09090B;
+              border: 1px solid #FFFFFF;
+            }
+            .ear-dark button.ear-flyout-accent-btn label {
+              color: #09090B;
+            }
+            .ear-light button.ear-flyout-accent-btn,
+            .ear-light .ear-flyout-accent-btn {
+              background-color: #18181B;
+              color: #FFFFFF;
+              border: 1px solid #18181B;
+            }
+            .ear-light button.ear-flyout-accent-btn label {
+              color: #FFFFFF;
+            }
+            button.ear-flyout-accent-btn:hover {
+              background-color: #D71921;
+              border-color: #D71921;
+              color: #FFFFFF;
+            }
+            button.ear-flyout-accent-btn:hover label {
+              color: #FFFFFF;
+            }
+            button.ear-flyout-mini-btn,
+            .ear-flyout-mini-btn {
+              min-height: 0;
+              min-width: 0;
+              padding: 3px 7px;
+              border-radius: 6px;
+              font-size: 10px;
+              font-weight: 600;
+              background-image: none;
+              box-shadow: none;
+              text-shadow: none;
+            }
+            .ear-dark button.ear-flyout-mini-btn,
+            .ear-dark .ear-flyout-mini-btn {
+              background-color: #202026;
+              color: #E4E4E7;
+              border: 1px solid #303039;
+            }
+            .ear-dark button.ear-flyout-mini-btn label {
+              color: #E4E4E7;
+            }
+            .ear-dark button.ear-flyout-mini-btn:hover,
+            .ear-dark .ear-flyout-mini-btn:hover {
+              background-color: #2C2C34;
+              color: #FFFFFF;
+            }
+            .ear-dark button.ear-flyout-mini-btn:hover label {
+              color: #FFFFFF;
+            }
+            .ear-light button.ear-flyout-mini-btn,
+            .ear-light .ear-flyout-mini-btn {
+              background-color: #EFEFF4;
+              color: #18181B;
+              border: 1px solid #D4D4DC;
+            }
+            .ear-light button.ear-flyout-mini-btn label {
+              color: #18181B;
+            }
+            .ear-light button.ear-flyout-mini-btn:hover,
+            .ear-light .ear-flyout-mini-btn:hover {
+              background-color: #E2E2EA;
+              color: #09090B;
+            }
+            .ear-light button.ear-flyout-mini-btn:hover label {
+              color: #09090B;
+            }
+            .ear-dark progressbar trough {
+              background-color: #27272E;
+              border-color: #27272E;
+              min-height: 4px;
+              border-radius: 999px;
+            }
+            .ear-light progressbar trough {
+              background-color: #E4E4EA;
+              border-color: #E4E4EA;
+              min-height: 4px;
+              border-radius: 999px;
+            }
+            progressbar progress {
+              background-color: #22C55E;
+              border-color: #22C55E;
+              min-height: 4px;
+              border-radius: 999px;
+            }
+            .ear-dark separator {
+              background-color: #282830;
+              min-height: 1px;
+            }
+            .ear-light separator {
+              background-color: #E2E2E8;
+              min-height: 1px;
+            }
+            .ear-light checkbutton label,
+            .ear-light radiobutton label {
+              color: #18181B;
+            }
+            .ear-dark checkbutton label,
+            .ear-dark radiobutton label {
+              color: #F4F4F6;
+            }
+            .ear-flyout-credit {
+              font-size: 10px;
+              opacity: 0.72;
+            }
+            .ear-diag-view {
+              font-size: 11px;
+            }
+            """;
+
+        _cssProvider = LinuxGtkInterop.gtk_css_provider_new();
+        if (LinuxGtkInterop.gtk_css_provider_load_from_data(_cssProvider, css, -1, out var err))
+        {
+            var screen = LinuxGtkInterop.gdk_screen_get_default();
+            if (screen != IntPtr.Zero)
+            {
+                LinuxGtkInterop.gtk_style_context_add_provider_for_screen(
+                    screen,
+                    _cssProvider,
+                    LinuxGtkInterop.GtkStyleProviderPriorityApplication);
+            }
+        }
+        else if (err != IntPtr.Zero)
+        {
+            LinuxGtkInterop.g_error_free(err);
+        }
+    }
+
+    private void OpenSettingsDialog()
+    {
+        if (_window == IntPtr.Zero || _smokeTestMode || _mockBtTestMode)
+        {
+            return;
+        }
+
+        var dialog = new LinuxSettingsDialog(
+            _window,
+            _appEnv,
+            _settings,
+            _diagnostics,
+            _trayService?.IsTrayHostAvailable ?? false,
+            isLight => ApplyTheme(isLight ? "light" : "dark", persist: false, pushToWeb: true),
+            folderPath => TryStartDetached("xdg-open", [folderPath]),
+            () =>
+            {
+                var rememberedJson = JsonSerializer.Serialize(_settings.RememberedDevices);
+                EvaluateJavaScript($"window.__earRememberedDevices = {rememberedJson};");
+                _connectionMonitor?.WakeNow();
+            });
+        dialog.Show();
+    }
+
+    private void ShowDiagnosticsInfo()
+    {
+        if (_window == IntPtr.Zero || _smokeTestMode || _mockBtTestMode)
+        {
+            return;
+        }
+
+        var adapterSummary = "Mock Bluetooth transport active";
+        if (_blueZTransport is not null)
+        {
+            try
+            {
+                var adapters = Task.Run(() => _blueZTransport.GetAdaptersAsync())
+                    .WaitAsync(TimeSpan.FromMilliseconds(900))
+                    .GetAwaiter()
+                    .GetResult();
+                adapterSummary = adapters.Count == 0
+                    ? "No BlueZ Bluetooth adapters detected (verify bluetooth.service & VM/hardware adapter)."
+                    : string.Join(", ", adapters.Select(a => $"{a.Alias} [{a.Address}] ({(a.Powered ? "Powered" : "Off")})"));
+            }
+            catch
+            {
+                adapterSummary = "Unable to query BlueZ adapters (ensure bluetoothd is running).";
+            }
+        }
+
+        var ver = LinuxDesktopBridgeHelpers.GetAppVersion();
+        var recent = _diagnostics.Snapshot();
+        var tail = string.Join("\n", recent.TakeLast(8).Select(e => $"[{e.Timestamp:HH:mm:ss}] {e.Direction} {e.PortId}: {e.Summary}"));
+        var message = string.IsNullOrWhiteSpace(tail)
+            ? $"Nothing Ear (PC) v{ver}\nDiagnostics log directory:\n{_appEnv.LogsDirectory}\n\nBlueZ Adapters: {adapterSummary}\n\nNo RFCOMM events recorded yet."
+            : $"Nothing Ear (PC) v{ver}\nDiagnostics log directory:\n{_appEnv.LogsDirectory}\n\nBlueZ Adapters: {adapterSummary}\n\nRecent BlueZ / Serial events:\n{tail}";
+
+        var dialog = LinuxGtkInterop.gtk_message_dialog_new(
+            _window,
+            LinuxGtkInterop.GtkDialogModal,
+            LinuxGtkInterop.GtkMessageInfo,
+            LinuxGtkInterop.GtkButtonsOk,
+            "%s",
+            message);
+        LinuxGtkInterop.gtk_window_set_title(dialog, $"Nothing Ear (PC) v{ver} — Diagnostics");
+        LinuxGtkInterop.gtk_dialog_run(dialog);
+        LinuxGtkInterop.gtk_widget_destroy(dialog);
+    }
+
+    private void OpenBluetoothSettings()
+    {
+        string[][] candidates =
+        [
+            ["gnome-control-center", "bluetooth"],
+            ["systemsettings", "kcm_bluetooth"],
+            ["kcmshell6", "kcm_bluetooth"],
+            ["kcmshell5", "kcm_bluetooth"],
+            ["blueman-manager"],
+            ["blueberry"],
+            ["overskride"]
+        ];
+
+        foreach (var cmd in candidates)
+        {
+            if (TryStartDetached(cmd[0], cmd.Skip(1)))
+            {
+                return;
+            }
+        }
+
+        if (_window != IntPtr.Zero && !_smokeTestMode && !_mockBtTestMode)
+        {
+            var dialog = LinuxGtkInterop.gtk_message_dialog_new(
+                _window,
+                LinuxGtkInterop.GtkDialogModal,
+                LinuxGtkInterop.GtkMessageInfo,
+                LinuxGtkInterop.GtkButtonsOk,
+                "%s",
+                "No graphical Bluetooth settings manager was found on PATH.\n\nPair via terminal with bluetoothctl:\n  sudo systemctl enable --now bluetooth\n  bluetoothctl power on\n  bluetoothctl scan on\n  bluetoothctl pair <MAC_ADDRESS>\n  bluetoothctl trust <MAC_ADDRESS>\n  bluetoothctl connect <MAC_ADDRESS>");
+            LinuxGtkInterop.gtk_window_set_title(dialog, "Bluetooth Settings Not Found");
+            LinuxGtkInterop.gtk_dialog_run(dialog);
+            LinuxGtkInterop.gtk_widget_destroy(dialog);
+        }
+    }
+
+    private static void OpenExternalUrl(string? url)
+    {
+        if (!LinuxDesktopBridgeHelpers.IsAllowedExternalUri(url, out var parsedUri) || parsedUri is null)
+        {
+            return;
+        }
+
+        TryStartDetached("xdg-open", [parsedUri.AbsoluteUri]);
+    }
+
+    private static bool TryStartDetached(string executable, IEnumerable<string> arguments)
+    {
+        try
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = executable,
+                UseShellExecute = false
+            };
+            foreach (var arg in arguments)
+            {
+                startInfo.ArgumentList.Add(arg);
+            }
+
+            Process.Start(startInfo);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static void AddCssClass(IntPtr widget, string className)
+    {
+        var context = LinuxGtkInterop.gtk_widget_get_style_context(widget);
+        if (context != IntPtr.Zero)
+        {
+            LinuxGtkInterop.gtk_style_context_add_class(context, className);
+        }
+    }
+
+    private TDelegate PinDelegate<TDelegate>(TDelegate del) where TDelegate : Delegate
+    {
+        _pinnedDelegates.Add(del);
+        return del;
+    }
+
+    private void DisposeServicesSync()
+    {
+        try
+        {
+            _flyoutWindow?.Destroy();
+
+            if (_connectionMonitor is not null)
+            {
+                _connectionMonitor.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2));
+                _connectionMonitor = null;
+            }
+
+            if (_trayService is not null)
+            {
+                _trayService.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2));
+                _trayService = null;
+            }
+
+            if (_serialBridge is not null)
+            {
+                _serialBridge.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2));
+                _serialBridge = null;
+            }
+
+            if (_transportDisposable is not null)
+            {
+                _transportDisposable.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2));
+                _transportDisposable = null;
+            }
+        }
+        catch
+        {
+            // Ignore shutdown timeout errors.
+        }
+    }
+
+    private void CleanupNativeResources()
+    {
+        UnrefIfValid(ref _darkWindowPixbuf);
+        UnrefIfValid(ref _lightWindowPixbuf);
+        UnrefIfValid(ref _darkHeaderPixbuf);
+        UnrefIfValid(ref _lightHeaderPixbuf);
+        UnrefIfValid(ref _darkFlyoutPixbuf);
+        UnrefIfValid(ref _lightFlyoutPixbuf);
+        UnrefIfValid(ref _cssProvider);
+        UnrefIfValid(ref _webContext);
+    }
+
+    private static void UnrefIfValid(ref IntPtr ptr)
+    {
+        if (ptr != IntPtr.Zero)
+        {
+            LinuxGtkInterop.g_object_unref(ptr);
+            ptr = IntPtr.Zero;
+        }
+    }
+
+    private sealed class WebKitBridgeMessenger : IWebBridgeMessenger
+    {
+        private readonly LinuxMainWindow _owner;
+
+        public WebKitBridgeMessenger(LinuxMainWindow owner)
+        {
+            _owner = owner;
+        }
+
+        public void PostJson(string json)
+        {
+            _owner.MarshalToGtk(() => _owner.PostRawJsonToWeb(json));
+        }
+    }
+
+    private sealed class AutoSelectFirstDevicePicker : IDevicePicker
+    {
+        public Task<BluetoothDeviceChoice?> PickDeviceAsync(
+            IReadOnlyList<BluetoothDeviceChoice> availableDevices,
+            Func<Task<IReadOnlyList<BluetoothDeviceChoice>>> refreshAsync,
+            CancellationToken cancellationToken = default)
+        {
+            return Task.FromResult(availableDevices.FirstOrDefault());
+        }
+    }
+}

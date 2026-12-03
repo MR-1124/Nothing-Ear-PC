@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.mr1124.nothing_ear_pc</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <name>Nothing Ear (PC)</name>
+  <summary>Desktop companion for Nothing &amp; CMF audio devices</summary>
+  <description>
+    <p>
+      Nothing Ear (PC) is an unofficial native desktop control companion for Nothing and CMF audio hardware
+      on Linux. It communicates over Bluetooth Classic RFCOMM via BlueZ D-Bus without requiring root privileges.
+    </p>
+    <ul>
+      <li>Active Noise Cancellation (ANC), Transparency, and Adaptive intensity levels</li>
+      <li>Ultra Bass, Equalizer presets and custom bands, Spatial Audio, Low Latency, and Dual Connection</li>
+      <li>StatusNotifierItem system tray icon, interactive Quick Control flyout, XDG autostart, and background auto-connect</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">nothing-ear-pc.desktop</launchable>
+  <developer id="io.github.mr1124">
+    <name>MR-1124</name>
+  </developer>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Audio</category>
+    <category>Utility</category>
+  </categories>
+  <releases>
+    <release version="1.1.4" date="2026-12-04">
+      <description>
+        <p>Unified Windows and Linux v1.1.4 builds, displaying app version across window headers, Settings, Diagnostics, and Web UI, and fixing Windows WPF tray flyout frozen-brush contrast issues when toggling between Light and Dark themes.</p>
+      </description>
+    </release>
+    <release version="1.1.3" date="2026-12-03">
+      <description>
+        <p>Added stale/older-version tray process detection and replacement in single-instance startup, added AlreadyConnected BlueZ profile recovery, added --version CLI flag, and verified non-AutoConnect BlueZTransport system D-Bus path directly in headless RFCOMM tests.</p>
+      </description>
+    </release>
+    <release version="1.1.2" date="2026-12-03">
+      <description>
+        <p>Disabled GPU accelerated compositing inside virtualized Linux guests (VMware/VirtualBox/QEMU) and flattened CSS backdrops to eliminate WebKitGTK horizontal tile seams, and ensured deb/rpm postinst terminates stale background tray instances on upgrade.</p>
+      </description>
+    </release>
+    <release version="1.1.1" date="2026-12-03">
+      <description>
+        <p>Fixed BlueZ D-Bus AutoConnect profile registration error on RFCOMM open, added GNOME tray-host detection so close-to-tray exits cleanly when no tray host is present, refined Light/Dark GTK and WebKitGTK visuals, and added package upgrade cleanup.</p>
+      </description>
+    </release>
+    <release version="1.1.0" date="2026-12-03">
+      <description>
+        <p>Initial cross-distro Linux release with GTK3 + WebKitGTK UI, BlueZ D-Bus RFCOMM transport, StatusNotifierItem tray flyout, XDG autostart, and multi-distro packaging.</p>
+      </description>
+    </release>
+  </releases>
+</component>

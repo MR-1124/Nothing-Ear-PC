@@ -1,0 +1,232 @@
+/* Linux Edition visual layer: Nothing OS monochrome clarity + BlueZ specimen aesthetic.
+ * Removes WebKitGTK multi-layer fixed backdrops, blur filters, and offscreen shadows
+ * that cause GL texture-tile horizontal line seams on VMware/llvmpipe/compositors. */
+
+:root {
+    --ear-bg: #0f0f12;
+    --ear-surface: #16161a;
+    --ear-surface-elevated: #1e1e24;
+    --ear-border: #26262f;
+    --ear-border-strong: #363643;
+    --ear-accent: #d71921;
+    --ear-accent-soft: rgba(215, 25, 33, 0.12);
+    --ear-dot: rgba(255, 255, 255, 0.035);
+}
+
+html[data-theme="light"] {
+    --ear-bg: #f2f3f6;
+    --ear-surface: #ffffff;
+    --ear-surface-elevated: #ececf2;
+    --ear-border: #e1e2ea;
+    --ear-border-strong: #c8cad6;
+    --ear-accent: #d71921;
+    --ear-accent-soft: rgba(215, 25, 33, 0.06);
+    --ear-dot: rgba(24, 24, 27, 0.04);
+}
+
+/* Remove position:fixed ::before pseudo-layer so WebKitGTK paints a single flat surface cleanly */
+body::before {
+    content: none !important;
+    display: none !important;
+}
+
+body > * {
+    position: static !important;
+    z-index: auto !important;
+}
+
+html,
+body {
+    background-color: var(--ear-bg) !important;
+    background-image:
+        radial-gradient(ellipse at 25% 0%, var(--ear-accent-soft), transparent 55%),
+        radial-gradient(var(--ear-dot) 1px, transparent 1px) !important;
+    background-size: 100% 100%, 20px 20px !important;
+}
+
+/* Disable WebKitGTK backdrop-filter blur and heavy panel shadows */
+.glass-card,
+#container_one .bg-\[\#1B1D1F\],
+#container_two .bg-\[\#1B1D1F\],
+#popup_content,
+#list_container {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+}
+
+.glass-card {
+    background: #15151a !important;
+    border: 1px solid #26262f !important;
+    border-radius: 18px !important;
+}
+
+html[data-theme="light"] .glass-card {
+    background: #ffffff !important;
+    border: 1px solid #e1e2ea !important;
+}
+
+#container_one .bg-\[\#1B1D1F\],
+#container_two .bg-\[\#1B1D1F\] {
+    background-color: #17171c !important;
+    border: 1px solid #26262f !important;
+}
+
+html[data-theme="light"] #container_one .bg-\[\#1B1D1F\],
+html[data-theme="light"] #container_two .bg-\[\#1B1D1F\],
+html[data-theme="light"] #popup_content,
+html[data-theme="light"] #list_container {
+    background-color: #ffffff !important;
+    border: 1px solid #e1e2ea !important;
+}
+
+/* Linux edition micro-tag on Connection Hub */
+.linux-edition-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    padding: 3px 10px;
+    border-radius: 9999px;
+    font-family: "JetBrains Mono", "Ubuntu Mono", Consolas, monospace;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: #1e1e25;
+    border: 1px solid #2d2d37;
+    color: #d4d4d8;
+}
+
+.linux-edition-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background: #d71921;
+    flex-shrink: 0;
+}
+
+html[data-theme="light"] .linux-edition-pill {
+    background: #f3f3f7;
+    border-color: #dcdce4;
+    color: #3f3f46;
+}
+
+/* Monospace Linux accent details */
+.step-num,
+#device-count,
+.device-tag {
+    font-family: "JetBrains Mono", "Ubuntu Mono", Consolas, monospace;
+}
+
+.connect-panel {
+    padding: 24px 22px !important;
+    gap: 18px !important;
+}
+
+.status-chip {
+    border-radius: 9999px !important;
+    font-family: "JetBrains Mono", "Ubuntu Mono", Consolas, monospace;
+    font-size: 11px !important;
+}
+
+/* Light theme text & button contrast */
+html[data-theme="light"] .brand-title,
+html[data-theme="light"] .catalog-title,
+html[data-theme="light"] .device-name {
+    color: #111114 !important;
+}
+
+html[data-theme="light"] .brand-subtitle,
+html[data-theme="light"] .step-item,
+html[data-theme="light"] .device-tag,
+html[data-theme="light"] .hub-footer {
+    color: #52525b !important;
+}
+
+html[data-theme="light"] #scan_button-c.is-disabled {
+    background: #e4e4e7 !important;
+    color: #71717a !important;
+}
+
+html[data-theme="light"] .secondary-btn {
+    background: #f4f4f6 !important;
+    border-color: #d8d9e2 !important;
+    color: #18181b !important;
+}
+
+html[data-theme="light"] .secondary-btn:hover {
+    background: #e9eaf0 !important;
+    border-color: #c2c4d0 !important;
+}
+
+html[data-theme="light"] .search-input {
+    background: #f4f4f6 !important;
+    border-color: #d8d9e2 !important;
+    color: #18181b !important;
+}
+
+/* Hardware Grid + Specimen Cards (flat opaque surfaces, zero layer transforms) */
+.devices-grid {
+    padding: 4px 6px 8px 2px !important;
+    gap: 10px !important;
+}
+
+.device-card {
+    position: relative;
+    border-radius: 14px !important;
+    background: #1b1b21 !important;
+    border: 1px solid #272731 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    transition: border-color 0.16s ease, background-color 0.16s ease !important;
+}
+
+.device-card::after {
+    content: "";
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 5px;
+    height: 5px;
+    border-radius: 9999px;
+    background: #d71921;
+    opacity: 0;
+    transition: opacity 0.16s ease;
+    pointer-events: none;
+}
+
+.device-card:hover {
+    transform: none !important;
+    background: #22222a !important;
+    border-color: rgba(215, 25, 33, 0.58) !important;
+    box-shadow: none !important;
+}
+
+.device-card:hover::after {
+    opacity: 1;
+}
+
+html[data-theme="light"] .device-card {
+    background: #f7f7fa !important;
+    border: 1px solid #e4e5ed !important;
+}
+
+html[data-theme="light"] .device-card:hover {
+    transform: none !important;
+    background: #ededf4 !important;
+    border-color: rgba(215, 25, 33, 0.52) !important;
+    box-shadow: none !important;
+}
+
+#scan_button-c:hover {
+    transform: none !important;
+}
+
+button:focus-visible,
+.filter-pill:focus-visible,
+.secondary-btn:focus-visible,
+.search-input:focus-visible {
+    outline: 2px solid rgba(215, 25, 33, 0.6) !important;
+    outline-offset: 2px;
+}

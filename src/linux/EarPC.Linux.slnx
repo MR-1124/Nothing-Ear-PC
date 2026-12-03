@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="EarPC.Linux.Core\EarPC.Linux.Core.csproj" />
+  <Project Path="EarPC.Linux.Bluetooth\EarPC.Linux.Bluetooth.csproj" />
+  <Project Path="EarPC.Linux.App\EarPC.Linux.App.csproj" />
+  <Project Path="EarPC.Linux.Tests\EarPC.Linux.Tests.csproj" />
+</Solution>

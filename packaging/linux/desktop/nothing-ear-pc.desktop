@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Nothing Ear (PC)
+GenericName=Audio Device Companion
+Comment=Control ANC, Equalizer, Ultra Bass, Dual Connection, and Battery for Nothing & CMF audio devices
+Exec=/usr/bin/nothing-ear-pc %U
+Icon=nothing-ear-pc
+Terminal=false
+Categories=AudioVideo;Audio;Utility;
+Keywords=Nothing;CMF;Ear;Buds;Bluetooth;ANC;Equalizer;
+StartupWMClass=NothingEarPC
+StartupNotify=true

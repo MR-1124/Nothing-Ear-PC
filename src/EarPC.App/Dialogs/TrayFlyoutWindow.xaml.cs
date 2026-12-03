@@ -58,6 +58,7 @@ public partial class TrayFlyoutWindow : Window
             }
         };
 
+        FlyoutVersionText.Text = $" · v{AppThemeService.GetAppVersion()}";
         ApplyTheme(isLight: false, animate: false);
         ApplyState(_state);
     }
@@ -71,6 +72,7 @@ public partial class TrayFlyoutWindow : Window
     public void ApplyTheme(bool isLight, bool animate = true)
     {
         _isLightTheme = isLight;
+        bool effectiveAnimate = animate && IsVisible;
 
         var resourceMap = new Dictionary<string, (Color Dark, Color Light)>
         {
@@ -97,27 +99,28 @@ public partial class TrayFlyoutWindow : Window
             ["FlyoutStatusFgBrush"] = (Color.FromRgb(0x4A, 0xDE, 0x80), Color.FromRgb(0x15, 0x80, 0x3D))
         };
 
-        AppThemeService.AnimateResourceBrushes(Resources, resourceMap, isLight, animate);
+        AppThemeService.AnimateResourceBrushes(Resources, resourceMap, isLight, effectiveAnimate);
 
-        AppThemeService.AnimateBrush(_tileIdleBg, isLight ? Color.FromRgb(0xEF, 0xEF, 0xF4) : Color.FromRgb(0x1C, 0x1C, 0x21), animate);
-        AppThemeService.AnimateBrush(_tileIdleBorder, isLight ? Color.FromRgb(0xDD, 0xDD, 0xE4) : Color.FromRgb(0x2B, 0x2B, 0x32), animate);
-        AppThemeService.AnimateBrush(_tileActiveBg, isLight ? Color.FromRgb(0x18, 0x18, 0x1B) : Color.FromRgb(0xF4, 0xF4, 0xF5), animate);
-        AppThemeService.AnimateBrush(_tileActiveBorder, isLight ? Color.FromRgb(0x18, 0x18, 0x1B) : Color.FromRgb(0xFF, 0xFF, 0xFF), animate);
-        AppThemeService.AnimateBrush(_textLight, isLight ? Color.FromRgb(0x18, 0x18, 0x1B) : Color.FromRgb(0xF4, 0xF4, 0xF5), animate);
-        AppThemeService.AnimateBrush(_textMuted, isLight ? Color.FromRgb(0x52, 0x52, 0x5B) : Color.FromRgb(0xA1, 0xA1, 0xAA), animate);
-        AppThemeService.AnimateBrush(_textDark, isLight ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x09, 0x09, 0x0B), animate);
-        AppThemeService.AnimateBrush(_textDarkMuted, isLight ? Color.FromRgb(0xD4, 0xD4, 0xD8) : Color.FromRgb(0x52, 0x52, 0x5B), animate);
-        AppThemeService.AnimateBrush(_iconBoxIdle, isLight ? Color.FromRgb(0xE2, 0xE2, 0xEA) : Color.FromRgb(0x27, 0x27, 0x2E), animate);
-        AppThemeService.AnimateBrush(_iconBoxActive, isLight ? Color.FromRgb(0x2E, 0x2E, 0x36) : Color.FromRgb(0xE4, 0xE4, 0xE7), animate);
-        AppThemeService.AnimateBrush(_statusConnectedFg, isLight ? Color.FromRgb(0x15, 0x80, 0x3D) : Color.FromRgb(0x4A, 0xDE, 0x80), animate);
-        AppThemeService.AnimateBrush(_ringActiveBg, isLight ? Color.FromRgb(0xDC, 0x26, 0x26) : Color.FromRgb(0x7F, 0x1D, 0x1D), animate);
-        AppThemeService.AnimateBrush(_ringActiveBorder, Color.FromRgb(0xD7, 0x19, 0x21), animate);
-        AppThemeService.AnimateBrush(_segmentActiveBg, isLight ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x2C, 0x2C, 0x34), animate);
-        AppThemeService.AnimateBrush(_dualConnectedBg, isLight ? Color.FromArgb(40, 22, 163, 74) : Color.FromArgb(45, 74, 222, 128), animate);
+        AppThemeService.AnimateBrush(_tileIdleBg, isLight ? Color.FromRgb(0xEF, 0xEF, 0xF4) : Color.FromRgb(0x1C, 0x1C, 0x21), effectiveAnimate);
+        AppThemeService.AnimateBrush(_tileIdleBorder, isLight ? Color.FromRgb(0xDD, 0xDD, 0xE4) : Color.FromRgb(0x2B, 0x2B, 0x32), effectiveAnimate);
+        AppThemeService.AnimateBrush(_tileActiveBg, isLight ? Color.FromRgb(0x18, 0x18, 0x1B) : Color.FromRgb(0xF4, 0xF4, 0xF5), effectiveAnimate);
+        AppThemeService.AnimateBrush(_tileActiveBorder, isLight ? Color.FromRgb(0x18, 0x18, 0x1B) : Color.FromRgb(0xFF, 0xFF, 0xFF), effectiveAnimate);
+        AppThemeService.AnimateBrush(_textLight, isLight ? Color.FromRgb(0x18, 0x18, 0x1B) : Color.FromRgb(0xF4, 0xF4, 0xF5), effectiveAnimate);
+        AppThemeService.AnimateBrush(_textMuted, isLight ? Color.FromRgb(0x52, 0x52, 0x5B) : Color.FromRgb(0xA1, 0xA1, 0xAA), effectiveAnimate);
+        AppThemeService.AnimateBrush(_textDark, isLight ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x09, 0x09, 0x0B), effectiveAnimate);
+        AppThemeService.AnimateBrush(_textDarkMuted, isLight ? Color.FromRgb(0xD4, 0xD4, 0xD8) : Color.FromRgb(0x52, 0x52, 0x5B), effectiveAnimate);
+        AppThemeService.AnimateBrush(_iconBoxIdle, isLight ? Color.FromRgb(0xE2, 0xE2, 0xEA) : Color.FromRgb(0x27, 0x27, 0x2E), effectiveAnimate);
+        AppThemeService.AnimateBrush(_iconBoxActive, isLight ? Color.FromRgb(0x2E, 0x2E, 0x36) : Color.FromRgb(0xE4, 0xE4, 0xE7), effectiveAnimate);
+        AppThemeService.AnimateBrush(_statusConnectedFg, isLight ? Color.FromRgb(0x15, 0x80, 0x3D) : Color.FromRgb(0x4A, 0xDE, 0x80), effectiveAnimate);
+        AppThemeService.AnimateBrush(_ringActiveBg, isLight ? Color.FromRgb(0xDC, 0x26, 0x26) : Color.FromRgb(0x7F, 0x1D, 0x1D), effectiveAnimate);
+        AppThemeService.AnimateBrush(_ringActiveBorder, Color.FromRgb(0xD7, 0x19, 0x21), effectiveAnimate);
+        AppThemeService.AnimateBrush(_segmentActiveBg, isLight ? Color.FromRgb(0xFF, 0xFF, 0xFF) : Color.FromRgb(0x2C, 0x2C, 0x34), effectiveAnimate);
+        AppThemeService.AnimateBrush(_dualConnectedBg, isLight ? Color.FromArgb(40, 22, 163, 74) : Color.FromArgb(45, 74, 222, 128), effectiveAnimate);
 
-        AppThemeService.CrossFadeIconPair(FlyoutDarkLogoImg, FlyoutLightLogoImg, isLight, animate);
+        AppThemeService.CrossFadeIconPair(FlyoutDarkLogoImg, FlyoutLightLogoImg, isLight, effectiveAnimate);
         FlyoutThemeToggleIcon.Text = isLight ? "\uE708" : "\uE706";
         FlyoutThemeToggleBtn.ToolTip = isLight ? "Switch to Dark Mode" : "Switch to Light Mode";
+        ApplyState(_state);
     }
 
     public void ToggleNearCursor()
@@ -338,8 +341,7 @@ public partial class TrayFlyoutWindow : Window
             }
 
             QsFirmwareText.Text = string.IsNullOrWhiteSpace(s.Firmware) ? "—" : s.Firmware;
-            Version? ver = typeof(TrayFlyoutWindow).Assembly.GetName().Version;
-            QsAppVersionText.Text = ver is not null ? $"App version {ver.Major}.{ver.Minor}.{ver.Build}" : "App version 1.1.0";
+            QsAppVersionText.Text = $"App version {AppThemeService.GetAppVersion()}";
 
             // Equalizer View
             var eqItems = s.Equalizer.Modes

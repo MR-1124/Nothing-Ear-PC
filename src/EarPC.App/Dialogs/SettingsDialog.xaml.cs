@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using EarPC.App.Interop;
+using EarPC.App.Services;
 using EarPC.Bluetooth;
 
 namespace EarPC.App.Dialogs;
@@ -47,8 +48,11 @@ public partial class SettingsDialog : Window
         LightModeRadio.IsChecked = _settings.IsLightTheme;
         _initializing = false;
 
+        string appVersion = AppThemeService.GetAppVersion();
+        SettingsVersionText.Text = $"v{appVersion}";
+        FooterVersionText.Text = $" · v{appVersion}";
         string modeLabel = _environment.IsPortable ? "Portable" : "Installed";
-        StorageSummaryText.Text = $"{modeLabel} · {_environment.DataDirectory}";
+        StorageSummaryText.Text = $"{modeLabel} · v{appVersion} · {_environment.DataDirectory}";
         RefreshRememberedDeviceText();
         RefreshDiagnosticsText();
     }

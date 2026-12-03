@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>EarPC.Linux.Core</RootNamespace>
+    <Version>1.1.4</Version>
+    <Product>Nothing Ear (PC) for Linux</Product>
+    <Authors>MR-1124</Authors>
+    <Company>MR-1124</Company>
+    <Description>Cross-platform core library, WebKit bridge helpers, and virtual asset router for Nothing Ear (PC) on Linux</Description>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PortableBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);PORTABLE_BUILD</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="EarPC.Linux.Tests" />
+    <InternalsVisibleTo Include="NothingEarPC" />
+  </ItemGroup>
+
+  <!-- Link pure cross-platform C# files from the untouched Windows Bluetooth core project -->
+  <ItemGroup>
+    <Compile Include="..\..\EarPC.Bluetooth\AppEnvironment.cs" Link="Shared\AppEnvironment.cs" />
+    <Compile Include="..\..\EarPC.Bluetooth\AppSettings.cs" Link="Shared\AppSettings.cs" />
+    <Compile Include="..\..\EarPC.Bluetooth\BluetoothProtocolConstants.cs" Link="Shared\BluetoothProtocolConstants.cs" />
+    <Compile Include="..\..\EarPC.Bluetooth\FlyoutState.cs" Link="Shared\FlyoutState.cs" />
+    <Compile Include="..\..\EarPC.Bluetooth\IBluetoothSerialTransport.cs" Link="Shared\IBluetoothSerialTransport.cs" />
+    <Compile Include="..\..\EarPC.Bluetooth\IDevicePicker.cs" Link="Shared\IDevicePicker.cs" />
+    <Compile Include="..\..\EarPC.Bluetooth\MockNothingBluetoothTransport.cs" Link="Shared\MockNothingBluetoothTransport.cs" />
+    <Compile Include="..\..\EarPC.Bluetooth\ProtocolDiagnosticsLog.cs" Link="Shared\ProtocolDiagnosticsLog.cs" />
+    <Compile Include="..\..\EarPC.Bluetooth\SerialBridgeHost.cs" Link="Shared\SerialBridgeHost.cs" />
+  </ItemGroup>
+
+  <!-- Embed shared web UI, icons, and the Linux WebKitGTK bridge shim -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\..\ear-web\res\**\*">
+      <LogicalName>ear-web/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\EarPC.App\WebAssets\**\*">
+      <LogicalName>desktop-ui/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\..\icons\*.png">
+      <LogicalName>desktop-ui/icons/%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\EarPC.App\Assets\app.ico">
+      <LogicalName>desktop-ui/icons/app.ico</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="WebAssets\linux-bridge-shim.js">
+      <LogicalName>desktop-ui/linux-bridge-shim.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="WebAssets\linux-theme.css">
+      <LogicalName>desktop-ui/linux-theme.css</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <Target Name="EnsureEarWebSource" BeforeTargets="CollectPackageReferences;BeforeResolveReferences" Condition="!Exists('..\..\..\ear-web\res\index.html')">
+    <Message Importance="high" Text="Fetching upstream radiance-project/ear-web assets into ..\..\..\ear-web..." />
+    <Exec Command="git clone --depth 1 https://github.com/radiance-project/ear-web.git &quot;$(MSBuildThisFileDirectory)..\..\..\ear-web&quot;" />
+  </Target>
+
+</Project>

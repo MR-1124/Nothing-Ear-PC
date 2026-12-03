@@ -29,6 +29,22 @@
                                FontWeight="Bold"
                                FontSize="13"
                                Foreground="{DynamicResource ThemeTextPrimaryBrush}" />
+                    <Border Background="{DynamicResource ThemePillBgBrush}"
+                            BorderBrush="{DynamicResource ThemeBorderBrush}"
+                            BorderThickness="1"
+                            Height="20"
+                            CornerRadius="10"
+                            Padding="8,0"
+                            Margin="10,0,0,0"
+                            VerticalAlignment="Center">
+                        <TextBlock x:Name="SettingsVersionText"
+                                   Text="v1.1.4"
+                                   FontFamily="Consolas"
+                                   FontSize="10"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource ThemeTextMutedBrush}"
+                                   VerticalAlignment="Center" />
+                    </Border>
                 </StackPanel>
                 <Button HorizontalAlignment="Right"
                         Style="{StaticResource TitleBarActionButtonStyle}"
@@ -149,6 +165,7 @@
                     <TextBlock Text="&#x2665;" FontSize="11.5" Foreground="#D71921" VerticalAlignment="Center" />
                     <TextBlock Text=" by " FontSize="11.5" Foreground="{DynamicResource ThemeTextMutedBrush}" VerticalAlignment="Center" />
                     <TextBlock Text="MR-1124" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource ThemeTextPrimaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock x:Name="FooterVersionText" Text=" · v1.1.4" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource ThemeTextMutedBrush}" VerticalAlignment="Center" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

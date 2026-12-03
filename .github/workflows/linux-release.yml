@@ -1,0 +1,101 @@
+name: Linux Build, Verification & Release
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  test-and-smoke:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch upstream ear-web assets
+        run: |
+          if [ ! -f ear-web/res/index.html ]; then
+            git clone --depth 1 https://github.com/radiance-project/ear-web.git ear-web
+          fi
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+
+      - name: Install Linux GTK3 & WebKitGTK runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-0t64 \
+            libwebkit2gtk-4.1-0 \
+            libicu74 \
+            xvfb \
+            dbus-x11 \
+            libegl1 \
+            libgl1
+
+      - name: Run Linux unit test suite
+        run: dotnet test src/linux/EarPC.Linux.slnx -c Release --nologo
+
+      - name: Publish Linux x64 binary for live checks
+        run: |
+          dotnet publish src/linux/EarPC.Linux.App/EarPC.Linux.App.csproj \
+            -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+            -o out-verify
+          chmod 0755 out-verify/NothingEarPC
+
+      - name: Run headless D-Bus RFCOMM & StatusNotifierItem tests
+        run: |
+          dbus-run-session -- ./out-verify/NothingEarPC --dbus-rfcomm-test
+          dbus-run-session -- ./out-verify/NothingEarPC --dbus-sni-test
+
+      - name: Run headless WebKitGTK smoke and Mock-BT end-to-end tests
+        run: |
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' ./out-verify/NothingEarPC --smoke-test --portable
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' ./out-verify/NothingEarPC --mock-bt-test --portable
+
+  package-linux:
+    needs: test-and-smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch upstream ear-web assets
+        run: |
+          if [ ! -f ear-web/res/index.html ]; then
+            git clone --depth 1 https://github.com/radiance-project/ear-web.git ear-web
+          fi
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+
+      - name: Install Debian & RPM packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dpkg-dev rpm fuse3 libfuse2t64 wget
+
+      - name: Build Portable tarballs and .deb / .rpm packages (x64 & arm64)
+        run: |
+          chmod +x scripts/build-linux-release.sh packaging/linux/appimage/AppRun
+          SKIP_TESTS=1 bash scripts/build-linux-release.sh all
+
+      - name: Verify generated checksums
+        run: |
+          cd dist/linux
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Upload dist/linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nothing-ear-pc-linux-packages
+          path: dist/linux/

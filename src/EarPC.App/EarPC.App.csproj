@@ -10,7 +10,7 @@
     <RootNamespace>EarPC.App</RootNamespace>
     <AssemblyName>NothingEarPC</AssemblyName>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.1.0</Version>
+    <Version>1.1.4</Version>
     <Product>Nothing Ear (PC)</Product>
     <Authors>MR-1124</Authors>
     <Company>MR-1124</Company>

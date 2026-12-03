@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PATH="${HERE}/usr/bin:${PATH}"
+
+exec "${HERE}/usr/lib/nothing-ear-pc/NothingEarPC" "$@"
