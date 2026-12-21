@@ -5,6 +5,12 @@ using Tmds.DBus;
 
 namespace EarPC.Linux.Bluetooth.DBus;
 
+[DBusInterface("org.freedesktop.DBus")]
+public interface IDBusDaemon : IDBusObject
+{
+    Task<IDisposable> WatchNameOwnerChangedAsync(Action<(string name, string oldOwner, string newOwner)> handler, Action<Exception>? onError = null);
+}
+
 [DBusInterface("org.freedesktop.DBus.ObjectManager")]
 public interface IObjectManager : IDBusObject
 {

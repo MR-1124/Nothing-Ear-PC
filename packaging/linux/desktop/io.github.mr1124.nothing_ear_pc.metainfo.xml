@@ -25,7 +25,30 @@
     <category>Audio</category>
     <category>Utility</category>
   </categories>
+  <url type="homepage">https://github.com/MR-1124/Nothing-Ear-PC</url>
+  <url type="bugtracker">https://github.com/MR-1124/Nothing-Ear-PC/issues</url>
   <releases>
+    <release version="2.0.0" date="2026-12-21">
+      <description>
+        <p>The new dashboard keeps battery, sound and gesture controls together. Search 20 device profiles, change presets from the tray and use command-line controls from scripts.</p>
+        <p>Settings now includes low-battery notifications, update checks and a filterable diagnostics log.</p>
+      </description>
+    </release>
+    <release version="1.3.0" date="2026-12-21">
+      <description>
+        <p>Milestone 3 architecture, packaging, and CI release: extracted shared EarPC.Core project, added Directory.Build.props single-source versioning and pinned ear-web commit SHA, added root AGPL-3.0 LICENSE and updated License.rtf, fixed Windows MSI HKLM KeyPath / CloseApplication / autostart cleanup, fixed Linux 512x512 icon paths / deb postrm / RPM openSUSE deps / standalone AUR PKGBUILD / Flatpak manifest, upgraded GitHub Actions to Node 24 runners with AppImage and Windows CI workflows, and added Dependabot and community templates.</p>
+      </description>
+    </release>
+    <release version="1.2.0" date="2026-12-21">
+      <description>
+        <p>Milestone 2 transport resilience and desktop polish: BlueZ bluetoothd restart watcher, thread-safe D-Bus/FD stream hardening, multi-adapter parsing, SNI watcher recovery, --startup fallback without tray host, flyout capability flags, Windows sleep/resume &amp; exponential auto-connect backoff, multi-monitor/DPI flyout positioning, WebView2 runtime check, and debounced Bass slider.</p>
+      </description>
+    </release>
+    <release version="1.1.6" date="2026-12-21">
+      <description>
+        <p>Milestone 1 stability, security, and correctness update: fixes Linux GTK dialog GC rooting, camelCase remembered-device bootstrap, duplicate serial-polyfill.js injection, flyout panel stacking/delegate leaks, auto-connect suppression, WebView2 origin validation, SerialBridgeHost concurrency/validation, B181 ANC strength mapping, B186/B189 3-stage bass detection, and atomic settings persistence.</p>
+      </description>
+    </release>
     <release version="1.1.5" date="2026-12-21">
       <description>
         <p>Fixes unresponsive Noise Control panel UI by pre-hydrating device config specs before firmware reply, guarding setANC against unhydrated modelSpecs, normalizing inline ANC SVG fill styles for WebKitGTK/WebView2 compatibility, and forwarding WebView diagnostics into the Diagnostics Log.</p>

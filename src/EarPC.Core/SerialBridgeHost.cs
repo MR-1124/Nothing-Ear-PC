@@ -79,68 +79,91 @@ public sealed class SerialBridgeHost : IAsyncDisposable
             c.Ports.Any(p => p.ServiceClassId == BluetoothProtocolConstants.NothingSppServiceUuid));
     }
 
+    private const int MaxWritePayloadBytes = 64 * 1024;
+    private static readonly HashSet<Guid> AllowedServiceUuids =
+    [
+        BluetoothProtocolConstants.NothingSppServiceUuid,
+        BluetoothProtocolConstants.FastPairServiceUuid
+    ];
+    private readonly SemaphoreSlim _openCloseLock = new(1, 1);
+
     public async Task<bool> HandleWebMessageAsync(string rawJson, CancellationToken cancellationToken = default)
     {
-        using JsonDocument doc = JsonDocument.Parse(rawJson);
-        if (!doc.RootElement.TryGetProperty("type", out JsonElement typeEl))
-        {
-            return false;
-        }
-
-        string? type = typeEl.GetString();
-        if (string.IsNullOrEmpty(type) || !type.StartsWith("serial:", StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        string reqId = doc.RootElement.TryGetProperty("reqId", out JsonElement reqEl)
-            ? reqEl.GetString() ?? ""
-            : "";
-
+        JsonDocument doc;
         try
         {
-            switch (type)
+            doc = JsonDocument.Parse(rawJson);
+        }
+        catch (JsonException ex)
+        {
+            _diagnostics.Record("ERR", "serial:parse", ex.Message);
+            return false;
+        }
+
+        using (doc)
+        {
+            if (doc.RootElement.ValueKind != JsonValueKind.Object ||
+                !doc.RootElement.TryGetProperty("type", out JsonElement typeEl) ||
+                typeEl.ValueKind != JsonValueKind.String)
             {
-                case "serial:getPorts":
-                    HandleGetPorts(reqId);
-                    return true;
-
-                case "serial:requestPort":
-                    await HandleRequestPortAsync(reqId, doc.RootElement, cancellationToken);
-                    return true;
-
-                case "serial:open":
-                    await HandleOpenAsync(reqId, doc.RootElement, cancellationToken);
-                    return true;
-
-                case "serial:write":
-                    await HandleWriteAsync(reqId, doc.RootElement, cancellationToken);
-                    return true;
-
-                case "serial:close":
-                    await HandleCloseAsync(reqId, doc.RootElement);
-                    return true;
-
-                case "serial:forget":
-                    await HandleForgetAsync(reqId, doc.RootElement);
-                    return true;
-
-                default:
-                    SendError(reqId, "NotSupportedError", $"Unknown serial command: {type}");
-                    return true;
+                return false;
             }
-        }
-        catch (OperationCanceledException)
-        {
-            SendError(reqId, "AbortError", "Serial operation was cancelled.");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _diagnostics.Record("ERR", type, ex.Message);
-            ErrorOccurred?.Invoke(ex.Message);
-            SendError(reqId, "NetworkError", ex.Message);
-            return true;
+
+            string? type = typeEl.GetString();
+            if (string.IsNullOrEmpty(type) || !type.StartsWith("serial:", StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            string reqId = doc.RootElement.TryGetProperty("reqId", out JsonElement reqEl) && reqEl.ValueKind == JsonValueKind.String
+                ? reqEl.GetString() ?? ""
+                : "";
+
+            try
+            {
+                switch (type)
+                {
+                    case "serial:getPorts":
+                        HandleGetPorts(reqId);
+                        return true;
+
+                    case "serial:requestPort":
+                        await HandleRequestPortAsync(reqId, doc.RootElement, cancellationToken);
+                        return true;
+
+                    case "serial:open":
+                        await HandleOpenAsync(reqId, doc.RootElement, cancellationToken);
+                        return true;
+
+                    case "serial:write":
+                        await HandleWriteAsync(reqId, doc.RootElement, cancellationToken);
+                        return true;
+
+                    case "serial:close":
+                        await HandleCloseAsync(reqId, doc.RootElement);
+                        return true;
+
+                    case "serial:forget":
+                        await HandleForgetAsync(reqId, doc.RootElement);
+                        return true;
+
+                    default:
+                        SendError(reqId, "NotSupportedError", $"Unknown serial command: {type}");
+                        return true;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                SendError(reqId, "AbortError", "Serial operation was cancelled.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _diagnostics.Record("ERR", type, ex.Message);
+                ErrorOccurred?.Invoke(ex.Message);
+                SendError(reqId, "NetworkError", ex.Message);
+                return true;
+            }
         }
     }
 
@@ -166,8 +189,13 @@ public sealed class SerialBridgeHost : IAsyncDisposable
         List<Guid> allowedUuids = ParseGuidArray(root, "allowedBluetoothServiceClassIds");
 
         var allTargetUuids = new List<Guid>();
-        allTargetUuids.AddRange(filterUuids);
-        allTargetUuids.AddRange(allowedUuids);
+        foreach (var uuid in filterUuids.Concat(allowedUuids))
+        {
+            if (AllowedServiceUuids.Contains(uuid) && !allTargetUuids.Contains(uuid))
+            {
+                allTargetUuids.Add(uuid);
+            }
+        }
         if (allTargetUuids.Count == 0)
         {
             allTargetUuids.Add(BluetoothProtocolConstants.FastPairServiceUuid);
@@ -208,27 +236,43 @@ public sealed class SerialBridgeHost : IAsyncDisposable
             return;
         }
 
-        if (_openPorts.ContainsKey(portId))
-        {
-            SendError(reqId, "InvalidStateError", $"Port {portId} is already open.");
-            return;
-        }
-
-        IBluetoothSerialPort port = await _transport.CreatePortAsync(descriptor, cancellationToken);
+        await _openCloseLock.WaitAsync(cancellationToken);
         try
         {
-            await port.OpenAsync(cancellationToken);
-        }
-        catch
-        {
-            await port.DisposeAsync();
-            throw;
-        }
+            if (_openPorts.ContainsKey(portId))
+            {
+                SendError(reqId, "InvalidStateError", $"Port {portId} is already open.");
+                return;
+            }
 
-        var session = new OpenPortSession(port);
-        _openPorts[portId] = session;
-        _diagnostics.Record("OPEN", portId, $"{descriptor.DeviceName} ({descriptor.ServiceClassId:D})");
-        session.ReadTask = Task.Run(() => ReadLoopAsync(portId, session), CancellationToken.None);
+            IBluetoothSerialPort port = await _transport.CreatePortAsync(descriptor, cancellationToken);
+            try
+            {
+                await port.OpenAsync(cancellationToken);
+            }
+            catch
+            {
+                await port.DisposeAsync();
+                throw;
+            }
+
+            var session = new OpenPortSession(port);
+            if (!_openPorts.TryAdd(portId, session))
+            {
+                await port.CloseAsync(CancellationToken.None);
+                await port.DisposeAsync();
+                session.Cts.Dispose();
+                SendError(reqId, "InvalidStateError", $"Port {portId} is already open.");
+                return;
+            }
+
+            _diagnostics.Record("OPEN", portId, $"{descriptor.DeviceName} ({descriptor.ServiceClassId:D})");
+            session.ReadTask = Task.Run(() => ReadLoopAsync(portId, session), CancellationToken.None);
+        }
+        finally
+        {
+            _openCloseLock.Release();
+        }
 
         SendSuccess(reqId, null);
     }
@@ -244,7 +288,19 @@ public sealed class SerialBridgeHost : IAsyncDisposable
             return;
         }
 
+        if (dataBase64.Length > (MaxWritePayloadBytes * 2))
+        {
+            SendError(reqId, "QuotaExceededError", $"Write payload exceeds maximum allowed size ({MaxWritePayloadBytes} bytes).");
+            return;
+        }
+
         byte[] payload = Convert.FromBase64String(dataBase64);
+        if (payload.Length > MaxWritePayloadBytes)
+        {
+            SendError(reqId, "QuotaExceededError", $"Write payload exceeds maximum allowed size ({MaxWritePayloadBytes} bytes).");
+            return;
+        }
+
         _diagnostics.RecordBytes("TX", portId, payload);
         await session.Port.WriteAsync(payload, cancellationToken);
         SendSuccess(reqId, null);
@@ -312,8 +368,15 @@ public sealed class SerialBridgeHost : IAsyncDisposable
             _diagnostics.Record("CLOSE", portId, errorMessage ?? (notifyJs ? "Remote closed" : "Closed"));
             try { await session.Cts.CancelAsync(); } catch { }
             try { await session.Port.CloseAsync(); } catch { }
+            if (session.ReadTask is not null && !session.ReadTask.IsCompleted && Task.CurrentId != session.ReadTask.Id)
+            {
+                try { await session.ReadTask.WaitAsync(TimeSpan.FromMilliseconds(500)); } catch { }
+            }
             try { await session.Port.DisposeAsync(); } catch { }
-            session.Cts.Dispose();
+            if (session.ReadTask is null || session.ReadTask.IsCompleted)
+            {
+                session.Cts.Dispose();
+            }
         }
 
         if (notifyJs)
@@ -375,11 +438,13 @@ public sealed class SerialBridgeHost : IAsyncDisposable
 
     private static string GetRequiredString(JsonElement root, string propertyName)
     {
-        if (root.TryGetProperty(propertyName, out JsonElement el) && el.GetString() is { Length: > 0 } value)
+        if (root.TryGetProperty(propertyName, out JsonElement el) &&
+            el.ValueKind == JsonValueKind.String &&
+            el.GetString() is { Length: > 0 } value)
         {
             return value;
         }
-        throw new ArgumentException($"Missing required property '{propertyName}'.");
+        throw new ArgumentException($"Missing required string property '{propertyName}'.");
     }
 
     private void SendSuccess(string reqId, object? data)

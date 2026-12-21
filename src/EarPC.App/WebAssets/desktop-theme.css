@@ -1,31 +1,50 @@
+/* Nothing Ear (PC) — Unified Smoked Monochrome Glass Design System */
+
 :root {
-    --ear-bg: #111112;
-    --ear-surface: #18181b;
-    --ear-surface-elevated: #202024;
-    --ear-border: rgba(255, 255, 255, 0.08);
-    --ear-border-strong: rgba(255, 255, 255, 0.16);
+    --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-snappy: cubic-bezier(0.4, 0, 0.2, 1);
+
+    --ear-bg: #09090b;
+    --ear-surface: #121215;
+    --ear-surface-glass: linear-gradient(180deg, rgba(28, 28, 33, 0.72) 0%, rgba(16, 16, 20, 0.62) 100%);
+    --ear-surface-card: linear-gradient(180deg, rgba(255, 255, 255, 0.048) 0%, rgba(255, 255, 255, 0.018) 100%);
+    --ear-surface-elevated: rgba(255, 255, 255, 0.075);
+    --ear-border: rgba(255, 255, 255, 0.085);
+    --ear-border-top: rgba(255, 255, 255, 0.16);
+    --ear-border-strong: rgba(255, 255, 255, 0.2);
+    --ear-specular: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    --ear-shadow: 0 24px 60px rgba(0, 0, 0, 0.52), 0 4px 16px rgba(0, 0, 0, 0.28);
+    --ear-shadow-sm: 0 10px 28px rgba(0, 0, 0, 0.36);
     --ear-accent: #d71921;
-    --ear-accent-soft: rgba(215, 25, 33, 0.16);
+    --ear-accent-soft: rgba(215, 25, 33, 0.11);
+    --ear-ambient: rgba(255, 255, 255, 0.05);
     --ear-text: #f4f4f5;
     --ear-text-muted: #a1a1aa;
-    --ear-dot: rgba(255, 255, 255, 0.05);
-    --ear-scroll-thumb: rgba(255, 255, 255, 0.16);
-    --ear-scroll-thumb-hover: rgba(255, 255, 255, 0.28);
+    --ear-dot: rgba(255, 255, 255, 0.045);
+    --ear-scroll-thumb: rgba(255, 255, 255, 0.14);
+    --ear-scroll-thumb-hover: rgba(255, 255, 255, 0.26);
 }
 
 html[data-theme="light"] {
-    --ear-bg: #f4f4f6;
+    --ear-bg: #f1f2f5;
     --ear-surface: #ffffff;
-    --ear-surface-elevated: #ececef;
-    --ear-border: rgba(24, 24, 27, 0.09);
-    --ear-border-strong: rgba(24, 24, 27, 0.18);
+    --ear-surface-glass: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(247, 248, 251, 0.78) 100%);
+    --ear-surface-card: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(244, 245, 249, 0.85) 100%);
+    --ear-surface-elevated: rgba(15, 15, 20, 0.055);
+    --ear-border: rgba(15, 15, 20, 0.085);
+    --ear-border-top: rgba(255, 255, 255, 0.95);
+    --ear-border-strong: rgba(15, 15, 20, 0.18);
+    --ear-specular: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    --ear-shadow: 0 22px 54px rgba(15, 23, 42, 0.085), 0 3px 12px rgba(15, 23, 42, 0.045);
+    --ear-shadow-sm: 0 8px 24px rgba(15, 23, 42, 0.065);
     --ear-accent: #d71921;
-    --ear-accent-soft: rgba(215, 25, 33, 0.1);
-    --ear-text: #18181b;
+    --ear-accent-soft: rgba(215, 25, 33, 0.07);
+    --ear-ambient: rgba(255, 255, 255, 0.75);
+    --ear-text: #111114;
     --ear-text-muted: #52525b;
-    --ear-dot: rgba(24, 24, 27, 0.06);
-    --ear-scroll-thumb: rgba(24, 24, 27, 0.18);
-    --ear-scroll-thumb-hover: rgba(24, 24, 27, 0.32);
+    --ear-dot: rgba(15, 15, 20, 0.052);
+    --ear-scroll-thumb: rgba(15, 15, 20, 0.16);
+    --ear-scroll-thumb-hover: rgba(15, 15, 20, 0.3);
 }
 
 html,
@@ -34,10 +53,10 @@ body {
     color: var(--ear-text);
     -webkit-font-smoothing: antialiased;
     user-select: none;
-    transition: background-color 0.25s ease, color 0.25s ease;
+    transition: background-color 0.32s var(--ease-fluid), color 0.32s var(--ease-fluid);
 }
 
-/* Subtle Nothing dot-matrix ambient backdrop across hub & MainControl pages */
+/* Overhead optical studio glow + subtle Nothing dot matrix */
 body::before {
     content: "";
     position: fixed;
@@ -45,10 +64,11 @@ body::before {
     pointer-events: none;
     z-index: 0;
     background-image:
-        radial-gradient(circle at 50% 0%, var(--ear-accent-soft), transparent 55%),
+        radial-gradient(ellipse 68% 42% at 50% -8%, var(--ear-ambient), transparent 68%),
+        radial-gradient(ellipse 46% 32% at 18% 0%, var(--ear-accent-soft), transparent 65%),
         radial-gradient(var(--ear-dot) 1px, transparent 1px);
-    background-size: 100% 100%, 22px 22px;
-    transition: background-image 0.25s ease, opacity 0.25s ease;
+    background-size: 100% 100%, 100% 100%, 22px 22px;
+    transition: opacity 0.35s var(--ease-fluid);
 }
 
 body > * {
@@ -56,7 +76,7 @@ body > * {
     z-index: 1;
 }
 
-/* Modernized scrollbar */
+/* Minimal hairline scrollbar */
 ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -75,53 +95,540 @@ body > * {
     background: var(--ear-scroll-thumb-hover);
 }
 
-/* Carousel pane transitions & stacking guarantee */
+/* Fluid carousel page transitions */
 #page_1_container,
 #page_2_container,
 #page_3_container {
-    transition: opacity 0.22s ease !important;
+    will-change: opacity, transform;
+    transition: opacity 0.34s var(--ease-fluid), transform 0.34s var(--ease-fluid) !important;
 }
 
 /* MR-1124 attribution footer on device pages */
 #mr1124_credit_line {
-    margin-top: 6px;
+    margin-top: 8px;
     font-size: 10.5px;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.03em;
     color: var(--ear-text-muted);
+    opacity: 0.88;
 }
 
 #mr1124_credit_line .credit-heart {
     color: #d71921;
 }
 
-/* Elevate MainControl surfaces */
+/* Fluid loading overlay */
 #device_loading_overlay {
     background: var(--ear-bg) !important;
-    transition: background-color 0.25s ease;
+    transition: opacity 0.35s var(--ease-fluid), background-color 0.32s var(--ease-fluid);
 }
 
+/* Elevated smoked-glass MainControl panels */
 #container_one .bg-\[\#1B1D1F\],
-#container_two .bg-\[\#1B1D1F\] {
-    background-color: rgba(24, 24, 27, 0.92) !important;
-    border: 1px solid var(--ear-border);
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
-    backdrop-filter: blur(12px);
-    transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+#container_two .bg-\[\#1B1D1F\],
+#popup_content,
+#list_container {
+    background: var(--ear-surface-glass) !important;
+    border: 1px solid var(--ear-border) !important;
+    border-top-color: var(--ear-border-top) !important;
+    box-shadow: var(--ear-shadow-sm), var(--ear-specular) !important;
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+    transition: background 0.32s var(--ease-fluid), border-color 0.24s var(--ease-fluid), box-shadow 0.32s var(--ease-fluid);
 }
 
 #container_one button,
 #container_two button {
-    transition: transform 0.15s ease, background-color 0.22s ease, border-color 0.22s ease, color 0.22s ease;
+    transition: transform 0.2s var(--ease-fluid), background-color 0.22s var(--ease-fluid), border-color 0.22s var(--ease-fluid), color 0.22s var(--ease-fluid), box-shadow 0.24s var(--ease-fluid);
+}
+
+#container_one button:hover,
+#container_two button:hover {
+    filter: brightness(1.04);
 }
 
 #container_one button:active,
 #container_two button:active {
-    transform: scale(0.97);
+    transform: scale(0.965);
+}
+
+#popup_content,
+#list_container {
+    animation: earGlassPop 0.28s var(--ease-fluid) both;
+}
+
+@keyframes earGlassPop {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* Respect OS reduced motion */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* ==================== WIDESCREEN BENTO DESKTOP LAYOUT (MainControl_*) ==================== */
+@keyframes earBentoIn {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.988);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes earBentoPulse {
+    0% { border-color: rgba(215, 25, 33, 0.72); }
+    100% { border-color: var(--ear-border); }
+}
+
+html.ear-bento-mode,
+html.ear-bento-mode body {
+    height: auto !important;
+    min-height: 100vh !important;
+    width: 100% !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    display: block !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+
+html.ear-bento-mode #container_one {
+    transform: none !important;
+    width: 100% !important;
+    max-width: 1420px !important;
+    min-height: calc(100vh - 20px) !important;
+    margin: 0 auto !important;
+    float: none !important;
+    overflow: visible !important;
+    padding: 20px 26px 24px !important;
+    box-sizing: border-box !important;
+}
+
+html.ear-bento-mode #container_two {
+    width: 100% !important;
+    min-height: 0 !important;
+    margin-top: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+html.ear-bento-mode #cont {
+    margin-top: 0 !important;
+}
+
+html.ear-bento-mode #container_two > section:has(#draggable),
+html.ear-bento-mode #draggable {
+    display: none !important;
+}
+
+/* Main 2-Zone Asymmetric Desktop Workspace */
+html.ear-bento-mode .ear-bento-stage {
+    margin: 0 !important;
+    display: grid !important;
+    grid-template-columns: minmax(320px, 370px) minmax(0, 1fr) !important;
+    gap: 20px !important;
+    align-items: stretch !important;
+    width: 100% !important;
+}
+
+/* Left Hero Hardware Stage */
+html.ear-bento-mode .ear-bento-hero {
+    position: relative !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 28px 22px 24px !important;
+    border-radius: 26px !important;
+    background: var(--ear-surface-glass) !important;
+    border: 1px solid var(--ear-border) !important;
+    border-top-color: var(--ear-border-top) !important;
+    box-shadow: var(--ear-shadow), var(--ear-specular) !important;
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    min-height: 460px !important;
+    animation: earBentoIn 0.48s var(--ease-fluid) both;
+}
+
+/* ear-web replaces the header placeholder with live artwork on load. */
+.ear-bento-hero.ear-gesture-open > :not(#test, #back, .ear-gesture-side-badge) {
+    transition: none !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+}
+
+.ear-bento-hero:not(.ear-gesture-open) > :is(#test, #back, .ear-gesture-side-badge),
+html.ear-bento-mode #test #ring_button:not([onclick]),
+html.ear-bento-mode #case_gesture_img {
+    display: none !important;
+}
+
+.ear-bento-hero.ear-gesture-open > :is(#test, #back, .ear-gesture-side-badge) {
+    position: absolute !important;
+    opacity: 1 !important;
+    z-index: 2 !important;
+    margin: 0 !important;
+}
+
+.ear-bento-hero.ear-gesture-open > #test {
+    inset: 64px 0 0 !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    padding: 0 20px 20px;
+    overflow-y: auto;
+    scrollbar-width: thin !important;
+}
+
+.ear-bento-hero > #back {
+    top: 15px !important;
+    left: 18px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--ear-surface-elevated);
+    border: 1px solid var(--ear-border);
+    display: grid;
+    place-items: center;
+}
+
+.ear-bento-hero > #back svg { display: none; }
+.ear-bento-hero > #back::before {
+    content: "";
+    width: 9px;
+    height: 9px;
+    margin-left: 4px;
+    border: solid var(--ear-text);
+    border-width: 0 0 2px 2px;
+    transform: rotate(45deg);
+}
+
+.ear-bento-hero > #back:hover { border-color: var(--ear-border-strong); }
+
+.ear-gesture-side-badge {
+    top: 32px;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font: bold 12px Consolas, monospace;
+    letter-spacing: 0.1em;
+    color: var(--ear-text);
+}
+
+.ear-gesture-side-badge::before {
+    content: "";
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    margin-right: 8px;
+    border-radius: 50%;
+    background: var(--ear-accent);
+}
+
+html.ear-bento-mode .ear-bento-hero > #test .rounded-xl {
+    border-radius: 14px !important;
+    margin-top: 10px !important;
+    padding: 12px 14px !important;
+}
+
+.ear-bento-hero #test .text-gray-500 {
+    color: var(--ear-text-muted);
+}
+
+.ear-bento-hero #test .rounded-xl[onclick]:hover {
+    border-color: var(--ear-border-strong) !important;
+}
+
+html.ear-bento-mode .ear-bento-hero > #test .ml-5 {
+    margin-left: 0 !important;
+}
+
+html.ear-bento-mode #prod_name {
+    padding-top: 0 !important;
+    margin-bottom: 14px !important;
+    font-size: 2.3rem !important;
+    letter-spacing: 0.08em !important;
+    line-height: 1.08 !important;
+    color: var(--ear-text) !important;
+}
+
+html.ear-bento-mode .ear-bento-hero #image-container {
+    width: 100%;
+    max-width: 360px;
+}
+
+/* Battery Capsule Bars inside Hero Stage */
+html.ear-bento-mode #battery_bar,
+html.ear-bento-mode #battery_bar > div {
+    border-radius: 9999px !important;
+}
+
+html.ear-bento-mode #ring_button button,
+html.ear-bento-mode #ring_button-l,
+html.ear-bento-mode #ring_button-r,
+html.ear-bento-mode #ring_button-c {
+    border-radius: 9999px !important;
+    transition: background-color 0.2s var(--ease-fluid), transform 0.2s var(--ease-fluid), border-color 0.2s var(--ease-fluid) !important;
+}
+
+html.ear-bento-mode #ring_button button:hover,
+html.ear-bento-mode #ring_button-l:hover,
+html.ear-bento-mode #ring_button-r:hover,
+html.ear-bento-mode #ring_button-c:hover {
+    transform: translateY(-1px);
+}
+
+/* Right Bento Control Grid */
+html.ear-bento-mode .ear-bento-controls {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: max-content !important;
+    gap: 18px !important;
+    margin: 0 !important;
+    width: 100% !important;
+    align-content: start !important;
+}
+
+html.ear-bento-mode .ear-bento-dissolve {
+    display: contents !important;
+}
+
+/* Hide legacy carousel chrome while keeping nodes in DOM for compatibility */
+html.ear-bento-mode #page_selector {
+    display: none !important;
+}
+
+/* First-class Bento Control Cards */
+html.ear-bento-mode .ear-bento-tile {
+    display: block !important;
+    width: 100% !important;
+    min-height: 180px !important;
+    margin: 0 !important;
+    padding: 16px 18px 18px !important;
+    border-radius: 22px !important;
+    position: relative !important;
+    z-index: 1 !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+    box-sizing: border-box !important;
+    background: var(--ear-surface-glass) !important;
+    border: 1px solid var(--ear-border) !important;
+    border-top-color: var(--ear-border-top) !important;
+    box-shadow: var(--ear-shadow-sm), var(--ear-specular) !important;
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+    transition: border-color 0.24s var(--ease-fluid), background 0.3s var(--ease-fluid), box-shadow 0.28s var(--ease-fluid) !important;
+    animation: earBentoIn 0.5s var(--ease-fluid) both;
+}
+
+html.ear-bento-mode .ear-bento-tile:hover {
+    border-color: var(--ear-border-strong) !important;
+    border-top-color: var(--ear-border-top) !important;
+}
+
+html.ear-bento-mode .ear-bento-tile.ear-bento-pulse {
+    animation: earBentoPulse 0.65s var(--ease-fluid) !important;
+}
+
+html.ear-bento-mode .ear-bento-anc {
+    grid-column: 1 / 2 !important;
+    grid-row: 1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    animation-delay: 50ms;
+}
+
+html.ear-bento-mode .ear-bento-bass {
+    grid-column: 2 / 3 !important;
+    grid-row: 1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    animation-delay: 100ms;
+}
+
+/* Preserve upstream 305px coordinate system so #selector / #selector_bass pills align pixel-perfectly */
+html.ear-bento-mode .ear-bento-anc > *,
+html.ear-bento-mode .ear-bento-bass > * {
+    width: 305px !important;
+    max-width: 100% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+}
+
+html.ear-bento-mode .ear-bento-controls:not(:has(.ear-bento-bass)) .ear-bento-quick {
+    grid-row: 1 !important;
+}
+
+html.ear-bento-mode .ear-bento-eq {
+    grid-column: 1 / -1 !important;
+    grid-row: 2 !important;
+    min-height: 0 !important;
+    animation-delay: 140ms;
+}
+
+html.ear-bento-mode .ear-bento-quick {
+    grid-column: 1 / -1 !important;
+    grid-row: 3 !important;
+    min-height: 0 !important;
+    animation-delay: 180ms;
+}
+
+/* Spread Equalizer Presets cleanly with balanced pill sizing & even gaps across ALL models */
+html.ear-bento-mode .ear-bento-eq > .p-5 {
+    padding: 14px 12px 6px !important;
+}
+
+/* Equal widths even on an incomplete final row. The indicator stays
+   entirely under the control of the model's EQ script. */
+.ear-bento-eq .ear-eq-presets {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+    container-type: inline-size;
+}
+
+.ear-eq-presets > .eq-button {
+    flex: 0 0 calc((100% - 10px) / 2);
+    max-width: 180px;
+    min-width: 0;
+    margin: 0 !important;
+    padding: 10px 8px !important;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    line-height: 1.2 !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+@container (min-width: 370px) {
+    .ear-eq-presets > .eq-button { flex-basis: calc((100% - 20px) / 3); }
+    .ear-eq-presets:has(> :first-child:nth-last-child(4)) > .eq-button {
+        flex-basis: calc((100% - 10px) / 2);
+    }
+}
+
+@container (min-width: 510px) {
+    /* Dirac can be hidden by the model until firmware support is known. */
+    .ear-eq-presets:has(> :nth-child(7)):not(:has(> [style*="display:none"], > [style*="display: none"])) > .eq-button {
+        flex-basis: calc((100% - 30px) / 4);
+    }
+}
+
+html.ear-bento-mode .ear-bento-eq #custom_eq_indicator {
+    margin: 0 0 6px !important;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+html.ear-bento-mode .ear-bento-eq #custom_eq_indicator > div {
+    margin: 0 !important;
+}
+
+html.ear-bento-mode .ear-bento-eq #chart {
+    height: 78px !important;
+    margin-bottom: 12px !important;
+}
+
+/* Spread Quick Settings horizontally inside full-width card */
+html.ear-bento-mode .ear-bento-quick > .p-5,
+html.ear-bento-mode .ear-bento-quick #quick_settings_container > div {
+    margin-top: 0 !important;
+    padding: 8px 6px 2px !important;
+}
+
+html.ear-bento-mode .ear-bento-quick #case_ear {
+    margin-left: 0 !important;
+    padding-top: 10px !important;
+    padding-bottom: 6px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 28px !important;
+}
+
+html.ear-bento-mode .ear-bento-quick #case_ear #setting_title,
+html.ear-bento-mode .ear-bento-quick #case_ear #settings_subtitle {
+    margin-left: 0 !important;
+}
+
+html.ear-bento-mode .ear-bento-quick #case_ear img {
+    float: none !important;
+    margin: 0 !important;
+    height: 68px !important;
+}
+
+html.ear-bento-mode .ear-bento-quick .grid-cols-2 {
+    margin-left: 0 !important;
+    column-gap: 24px !important;
+}
+
+/* Gesture slide-in drawer stays legible over Bento workspace (fallback when outside Hero) */
+html.ear-bento-mode #test:not(.ear-bento-hero > #test) {
+    background: var(--ear-surface-glass) !important;
+    border: 1px solid var(--ear-border-strong) !important;
+    border-radius: 22px !important;
+    padding: 20px !important;
+    box-shadow: var(--ear-shadow) !important;
+    backdrop-filter: blur(26px) saturate(150%);
+    -webkit-backdrop-filter: blur(26px) saturate(150%);
+}
+
+html.ear-bento-mode #cont > #settings_subtitle {
+    margin-top: 14px !important;
+    font-size: 10px !important;
+    line-height: 1.5 !important;
+    opacity: 0.78 !important;
+}
+
+/* Responsive fallback for narrower windows */
+@media (max-width: 980px) {
+    html.ear-bento-mode .ear-bento-stage {
+        grid-template-columns: 1fr !important;
+    }
+    html.ear-bento-mode .ear-bento-hero {
+        min-height: 360px !important;
+    }
+    html.ear-bento-mode .ear-bento-controls {
+        grid-template-columns: 1fr !important;
+    }
+    html.ear-bento-mode .ear-bento-anc,
+    html.ear-bento-mode .ear-bento-bass,
+    html.ear-bento-mode .ear-bento-eq,
+    html.ear-bento-mode .ear-bento-quick {
+        grid-column: 1 / -1 !important;
+        grid-row: auto !important;
+    }
 }
 
 /* ==================== LIGHT THEME OVERRIDES FOR DEVICE PAGES ==================== */
 html[data-theme="light"] #device_loading_overlay > div {
-    color: #18181b !important;
+    color: #111114 !important;
 }
 
 html[data-theme="light"] #device_loading_overlay img[src*="loading.svg"] {
@@ -132,7 +639,7 @@ html[data-theme="light"] #container_one,
 html[data-theme="light"] #container_two,
 html[data-theme="light"] #container_two .text-white,
 html[data-theme="light"] #container_two .text-gray-200 {
-    color: #18181b !important;
+    color: #111114 !important;
 }
 
 html[data-theme="light"] #container_two .text-gray-500,
@@ -144,28 +651,29 @@ html[data-theme="light"] #container_one .bg-\[\#1B1D1F\],
 html[data-theme="light"] #container_two .bg-\[\#1B1D1F\],
 html[data-theme="light"] #popup_content,
 html[data-theme="light"] #list_container {
-    background-color: rgba(255, 255, 255, 0.94) !important;
-    border: 1px solid rgba(24, 24, 27, 0.1) !important;
-    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08) !important;
-    color: #18181b !important;
+    background: var(--ear-surface-glass) !important;
+    border: 1px solid var(--ear-border) !important;
+    border-top-color: var(--ear-border-top) !important;
+    box-shadow: var(--ear-shadow-sm), var(--ear-specular) !important;
+    color: #111114 !important;
 }
 
 html[data-theme="light"] #container_two .bg-black,
 html[data-theme="light"] #popup_content .bg-black {
-    background-color: #e4e4e7 !important;
-    color: #18181b !important;
+    background-color: #e6e7ec !important;
+    color: #111114 !important;
 }
 
 html[data-theme="light"] #container_two .hover\:bg-\[\#1B1D1F\]:hover,
 html[data-theme="light"] #popup_content .hover\:bg-\[\#1B1D1F\]:hover {
-    background-color: #d4d4d8 !important;
+    background-color: #d7d8e0 !important;
 }
 
 html[data-theme="light"] #container_two button[style*="background-color: white"],
 html[data-theme="light"] #container_two button[style*="background-color: rgb(255, 255, 255)"],
 html[data-theme="light"] #container_two [style*="background-color: white"].eq-button,
 html[data-theme="light"] #container_two [style*="background-color: rgb(255, 255, 255)"].eq-button {
-    background-color: #18181b !important;
+    background-color: #111114 !important;
     color: #ffffff !important;
 }
 
@@ -173,51 +681,52 @@ html[data-theme="light"] #selector,
 html[data-theme="light"] #selector_bass,
 html[data-theme="light"] #bass_strength_length_selector,
 html[data-theme="light"] #container_two .bg-white {
-    background-color: #18181b !important;
+    background-color: #111114 !important;
 }
 
 html[data-theme="light"] #container_two .bg-gray-600 {
-    background-color: #d4d4d8 !important;
+    background-color: #d4d4dc !important;
 }
 
 html[data-theme="light"] #container_two .settings-switch-button {
-    background-color: #d4d4d8 !important;
+    background-color: #d4d4dc !important;
 }
 
 html[data-theme="light"] #container_two .settings-switch-button:has(.settings-switch-checkbox:checked) {
-    background-color: #18181b !important;
+    background-color: #111114 !important;
 }
 
 html[data-theme="light"] #container_two .settings-switch-indicator {
     background-color: #ffffff !important;
 }
 
+/* Bass icons use inline important fills and strokes that change together. */
+html[data-theme="light"] :is(#bass_on, #bass_off) {
+    filter: invert(1);
+}
+
 html[data-theme="light"] #ANC_on[style*="fill: black"],
 html[data-theme="light"] #trans_on[style*="fill: black"],
-html[data-theme="light"] #anc_off[style*="fill: black"],
-html[data-theme="light"] #bass_on[style*="fill: black"],
-html[data-theme="light"] #bass_off[style*="fill: black"] {
+html[data-theme="light"] #anc_off[style*="fill: black"] {
     fill: #ffffff !important;
 }
 
 html[data-theme="light"] #ANC_on[style*="fill: white"],
 html[data-theme="light"] #trans_on[style*="fill: white"],
 html[data-theme="light"] #anc_off[style*="fill: white"],
-html[data-theme="light"] #bass_on[style*="fill: white"],
-html[data-theme="light"] #bass_off[style*="fill: white"],
 html[data-theme="light"] #container_two svg.fill-white {
-    fill: #18181b !important;
+    fill: #111114 !important;
 }
 
 html[data-theme="light"] #container_two svg path[fill="white"],
 html[data-theme="light"] #container_two svg path[fill="#ffffff"],
 html[data-theme="light"] #container_two svg path[fill="#fff"] {
-    fill: #18181b !important;
+    fill: #111114 !important;
 }
 
 html[data-theme="light"] #container_two svg[stroke="white"],
 html[data-theme="light"] #container_two svg [stroke="white"] {
-    stroke: #18181b !important;
+    stroke: #111114 !important;
 }
 
 html[data-theme="light"] #container_two img[src$=".svg"] {
@@ -228,25 +737,25 @@ html[data-theme="light"] #ring_button button,
 html[data-theme="light"] #ring_button-l,
 html[data-theme="light"] #ring_button-r,
 html[data-theme="light"] #ring_button-c {
-    border-color: rgba(24, 24, 27, 0.22) !important;
-    color: #18181b !important;
+    border-color: rgba(15, 15, 20, 0.22) !important;
+    color: #111114 !important;
 }
 
 html[data-theme="light"] #ring_button-l.ringing-l,
 html[data-theme="light"] #ring_button-r.ringing-r,
 html[data-theme="light"] #ring_button-c.ringing {
-    background-color: #dc2626 !important;
-    border-color: #dc2626 !important;
+    background-color: #d71921 !important;
+    border-color: #d71921 !important;
     color: #ffffff !important;
 }
 
 html[data-theme="light"] #flat_eq_overlay {
-    background: rgba(244, 244, 246, 0.72) !important;
+    background: rgba(241, 242, 245, 0.72) !important;
 }
 
 html[data-theme="light"] #anc_pinch_settings input[type="checkbox"]:checked,
 html[data-theme="light"] #anc_tap_settings input[type="checkbox"]:checked {
-    background-color: #18181b !important;
+    background-color: #111114 !important;
 }
 
 html[data-theme="light"] #anc_pinch_settings input[type="checkbox"]:checked::before,

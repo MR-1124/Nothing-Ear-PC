@@ -114,6 +114,72 @@ public sealed class DesktopFeaturesTests
         string formatted = log.FormatAsText();
         Assert.Contains("TX", formatted, StringComparison.Ordinal);
         Assert.Contains("frame-14", formatted, StringComparison.Ordinal);
+
+        log.Record("INFO", "AA:BB:CC:11:22:33", new string('x', 800));
+        Assert.True(log.Snapshot()[^1].Summary.Length <= ProtocolDiagnosticsLog.MaxSummaryLength + 1);
+
+        string redacted = log.FormatAsText(redactMacAddresses: true);
+        Assert.DoesNotContain("AA:BB:CC:11:22:33", redacted, StringComparison.Ordinal);
+        Assert.Contains("XX:XX:XX:XX:22:33", redacted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AppSettingsStore_BacksUpCorruptSettingsFile()
+    {
+        string tempBase = Path.Combine(Path.GetTempPath(), $"earpc-corrupt-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempBase);
+        try
+        {
+            var env = AppEnvironment.Resolve(["--portable"], tempBase);
+            env.EnsureDirectoriesExist();
+            string path = AppSettingsStore.GetSettingsPath(env);
+            File.WriteAllText(path, "{ invalid json");
+
+            AppSettings recovered = AppSettingsStore.Load(env);
+            Assert.NotNull(recovered);
+            Assert.True(File.Exists(path + ".bak"));
+            Assert.Equal("{ invalid json", File.ReadAllText(path + ".bak"));
+        }
+        finally
+        {
+            Directory.Delete(tempBase, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SerialBridgeHost_HandlesMalformedJsonAndOversizedWriteAndBlocksDuplicateOpen()
+    {
+        var transport = new MockNothingBluetoothTransport();
+        var picker = new FirstDevicePicker();
+        var messenger = new RecordingMessenger();
+        await using var bridge = new SerialBridgeHost(transport, picker, messenger);
+
+        Assert.False(await bridge.HandleWebMessageAsync("{ not json"));
+        Assert.False(await bridge.HandleWebMessageAsync("{\"type\":123}"));
+        Assert.Contains(bridge.Diagnostics.Snapshot(), d => d.PortId == "serial:parse");
+
+        await bridge.HandleWebMessageAsync(JsonSerializer.Serialize(new
+        {
+            type = "serial:requestPort",
+            reqId = "r1",
+            filterServiceClassIds = new[] { BluetoothProtocolConstants.NothingSppServiceUuid.ToString("D") }
+        }));
+        string sppPortId = bridge.AuthorizedPorts.Single().PortId;
+
+        await Task.WhenAll(
+            bridge.HandleWebMessageAsync(JsonSerializer.Serialize(new { type = "serial:open", reqId = "o1", portId = sppPortId })),
+            bridge.HandleWebMessageAsync(JsonSerializer.Serialize(new { type = "serial:open", reqId = "o2", portId = sppPortId })));
+        Assert.True(bridge.HasOpenPorts);
+
+        var oversized = Convert.ToBase64String(new byte[70 * 1024]);
+        await bridge.HandleWebMessageAsync(JsonSerializer.Serialize(new { type = "serial:write", reqId = "w1", portId = sppPortId, dataBase64 = oversized }));
+        JsonElement writeErr = await messenger.WaitForResponseAsync("w1");
+        Assert.False(writeErr.GetProperty("ok").GetBoolean());
+        Assert.Equal("QuotaExceededError", writeErr.GetProperty("errorName").GetString());
+
+        JsonElement open1 = await messenger.WaitForResponseAsync("o1");
+        JsonElement open2 = await messenger.WaitForResponseAsync("o2");
+        Assert.True(open1.GetProperty("ok").GetBoolean() ^ open2.GetProperty("ok").GetBoolean());
     }
 
     [Fact]
@@ -164,6 +230,39 @@ public sealed class DesktopFeaturesTests
         {
             _messages.Enqueue(json);
             _signal.Release();
+        }
+
+        public async Task<JsonElement> WaitForResponseAsync(string reqId)
+        {
+            DateTime deadline = DateTime.UtcNow.AddSeconds(3);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+
+            while (DateTime.UtcNow < deadline)
+            {
+                foreach (string raw in _messages)
+                {
+                    if (!seen.Add(raw))
+                    {
+                        continue;
+                    }
+                    using JsonDocument doc = JsonDocument.Parse(raw);
+                    JsonElement root = doc.RootElement.Clone();
+                    if (root.TryGetProperty("type", out var t) && t.GetString() == "serial:response" &&
+                        root.TryGetProperty("reqId", out var r) && r.GetString() == reqId)
+                    {
+                        return root;
+                    }
+                }
+
+                TimeSpan remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero)
+                {
+                    break;
+                }
+                await _signal.WaitAsync(remaining);
+            }
+
+            throw new TimeoutException($"Timed out waiting for response '{reqId}'.");
         }
 
         public async Task<JsonElement> WaitForEventAsync(string eventType, string portId)

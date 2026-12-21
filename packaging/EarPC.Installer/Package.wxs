@@ -1,9 +1,10 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
   <Package Name="Nothing Ear (PC)"
            Manufacturer="MR-1124"
-           Version="1.1.5.0"
+           Version="$(var.AppVersion).0"
            UpgradeCode="E9C43D8A-9B11-4E9B-8A12-4A742B917A10"
            Scope="perMachine">
 
@@ -13,6 +14,31 @@
     <Icon Id="AppIcon.ico" SourceFile="$(var.IconPath)" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/MR-1124/Nothing-Ear-PC" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/MR-1124/Nothing-Ear-PC/issues" />
+
+    <!-- Detect Microsoft Edge WebView2 Evergreen Runtime (system or per-user). -->
+    <Property Id="WEBVIEW2_RUNTIME_SYSTEM">
+      <RegistrySearch Id="WebView2SystemSearch"
+                      Root="HKLM"
+                      Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+                      Name="pv"
+                      Type="raw" />
+    </Property>
+    <Property Id="WEBVIEW2_RUNTIME_USER">
+      <RegistrySearch Id="WebView2UserSearch"
+                      Root="HKCU"
+                      Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+                      Name="pv"
+                      Type="raw" />
+    </Property>
+
+    <!-- Gracefully close running tray instance before replacing files or uninstalling. -->
+    <util:CloseApplication Id="CloseNothingEarPC"
+                           Target="NothingEarPC.exe"
+                           CloseMessage="yes"
+                           RebootPrompt="no"
+                           TerminateProcess="1"
+                           Timeout="5" />
 
     <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
@@ -29,13 +55,24 @@
 
     <Feature Id="MainFeature" Title="Nothing Ear (PC)" Level="1">
       <ComponentRef Id="MainAppComponent" />
+      <ComponentRef Id="PerMachineRegistryComponent" />
       <ComponentRef Id="ShortcutsComponent" />
+      <ComponentRef Id="AutostartCleanupComponent" />
     </Feature>
 
     <Component Id="MainAppComponent" Directory="INSTALLFOLDER" Guid="5B1E2B04-12F4-4821-A4E1-10F3F8E9D001">
       <File Id="MainAppExe"
             Source="$(var.PublishDir)\NothingEarPC.exe"
             KeyPath="yes" />
+    </Component>
+
+    <Component Id="PerMachineRegistryComponent" Directory="INSTALLFOLDER" Guid="C8F14A2B-7E3D-4B59-9D08-2A6E5C11B302">
+      <RegistryValue Root="HKLM"
+                     Key="Software\NothingEarPC"
+                     Name="Installed"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
     </Component>
 
     <Component Id="ShortcutsComponent" Directory="INSTALLFOLDER" Guid="7D82C1E4-5F39-4E31-8C12-90F29A6A1B20">
@@ -58,7 +95,19 @@
       <RemoveFolder Id="RemoveStartMenuFolder" Directory="AppMenuFolder" On="uninstall" />
       <RegistryValue Root="HKCU"
                      Key="Software\NothingEarPC"
-                     Name="Installed"
+                     Name="ShortcutsInstalled"
+                     Type="integer"
+                     Value="1"
+                     KeyPath="yes" />
+    </Component>
+
+    <Component Id="AutostartCleanupComponent" Directory="INSTALLFOLDER" Guid="9A41D3E2-6C15-4B88-9F02-7D31E2A4C811">
+      <RemoveRegistryValue Root="HKCU"
+                           Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                           Name="NothingEarPC" />
+      <RegistryValue Root="HKCU"
+                     Key="Software\NothingEarPC"
+                     Name="AutostartCleanupRegistered"
                      Type="integer"
                      Value="1"
                      KeyPath="yes" />

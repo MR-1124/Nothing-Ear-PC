@@ -4,7 +4,8 @@ using System.Text;
 namespace EarPC.Bluetooth;
 
 /// <summary>
-/// Ensures only one interactive desktop instance runs at a time and forwards activation signals.
+/// Ensures only one interactive desktop instance runs at a time and handles bidirectional
+/// CLI/IPC control commands over a local Named Pipe.
 /// </summary>
 public sealed class SingleInstanceManager : IDisposable
 {
@@ -12,6 +13,7 @@ public sealed class SingleInstanceManager : IDisposable
     private readonly string _pipeName;
     private readonly CancellationTokenSource _cts = new();
     private Task? _listenTask;
+    private int _disposed;
 
     private SingleInstanceManager(Mutex mutex, string pipeName, bool isPrimary)
     {
@@ -30,7 +32,17 @@ public sealed class SingleInstanceManager : IDisposable
         return new SingleInstanceManager(mutex, pipeName, createdNew);
     }
 
-    public void StartListening(Action onActivate)
+    public void StartListening(Action onActivate) =>
+        StartListening(req =>
+        {
+            if (string.Equals(req.Command, IpcCommandProtocol.CmdActivate, StringComparison.OrdinalIgnoreCase))
+            {
+                onActivate();
+            }
+            return Task.FromResult(IpcResponse.Success());
+        });
+
+    public void StartListening(Func<IpcRequest, Task<IpcResponse>> handler)
     {
         if (!IsPrimary || _listenTask is not null)
         {
@@ -45,18 +57,27 @@ public sealed class SingleInstanceManager : IDisposable
                 {
                     await using var server = new NamedPipeServerStream(
                         _pipeName,
-                        PipeDirection.In,
-                        1,
+                        PipeDirection.InOut,
+                        4,
                         PipeTransmissionMode.Byte,
                         PipeOptions.Asynchronous);
 
-                    await server.WaitForConnectionAsync(_cts.Token);
-                    using var reader = new StreamReader(server, Encoding.UTF8);
-                    string? line = await reader.ReadLineAsync(_cts.Token);
-                    if (string.Equals(line, "ACTIVATE", StringComparison.Ordinal))
+                    await server.WaitForConnectionAsync(_cts.Token).ConfigureAwait(false);
+                    using var reader = new StreamReader(server, Encoding.UTF8, leaveOpen: true);
+                    await using var writer = new StreamWriter(server, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+
+                    string? line = await reader.ReadLineAsync(_cts.Token).ConfigureAwait(false);
+                    IpcResponse response;
+                    if (IpcCommandProtocol.TryParseRequest(line, out var request) && request is not null)
                     {
-                        onActivate();
+                        response = await handler(request).ConfigureAwait(false);
                     }
+                    else
+                    {
+                        response = IpcResponse.Fail("Invalid IPC command.");
+                    }
+
+                    await writer.WriteLineAsync(IpcCommandProtocol.SerializeResponse(response)).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
                 {
@@ -72,23 +93,40 @@ public sealed class SingleInstanceManager : IDisposable
 
     public async Task<bool> TryNotifyPrimaryAsync(TimeSpan? timeout = null)
     {
+        var resp = await TrySendRequestAsync(new IpcRequest { Command = IpcCommandProtocol.CmdActivate }, timeout).ConfigureAwait(false);
+        return resp is { Ok: true };
+    }
+
+    public async Task<IpcResponse?> TrySendRequestAsync(IpcRequest request, TimeSpan? timeout = null)
+    {
         try
         {
-            using var client = new NamedPipeClientStream(".", _pipeName, PipeDirection.Out);
-            await client.ConnectAsync((int)(timeout ?? TimeSpan.FromSeconds(2)).TotalMilliseconds);
-            await using var writer = new StreamWriter(client, Encoding.UTF8) { AutoFlush = true };
-            await writer.WriteLineAsync("ACTIVATE");
-            return true;
+            using var client = new NamedPipeClientStream(".", _pipeName, PipeDirection.InOut);
+            await client.ConnectAsync((int)(timeout ?? TimeSpan.FromSeconds(2)).TotalMilliseconds).ConfigureAwait(false);
+            using var reader = new StreamReader(client, Encoding.UTF8, leaveOpen: true);
+            await using var writer = new StreamWriter(client, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+
+            await writer.WriteLineAsync(IpcCommandProtocol.SerializeRequest(request)).ConfigureAwait(false);
+            string? responseLine = await reader.ReadLineAsync().WaitAsync(timeout ?? TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            return IpcCommandProtocol.TryParseResponse(responseLine, out var parsed) ? parsed : IpcResponse.Success();
         }
         catch
         {
-            return false;
+            return null;
         }
     }
 
     public void Dispose()
     {
-        _cts.Cancel();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+        try { _cts.Cancel(); } catch { }
+        if (_listenTask is not null)
+        {
+            try { _listenTask.Wait(TimeSpan.FromMilliseconds(500)); } catch { }
+        }
         if (IsPrimary)
         {
             try { _mutex.ReleaseMutex(); } catch { }

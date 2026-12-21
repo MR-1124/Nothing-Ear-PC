@@ -193,6 +193,43 @@ public sealed class BlueZPhase2Tests
         Assert.DoesNotContain("AutoConnect Connection", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void MultiAdapterParserMergesConnectedStateAndDeduplicatesPorts()
+    {
+        var sppUuid = BluetoothProtocolConstants.NothingSppServiceUuid;
+        var managed = new Dictionary<ObjectPath, IDictionary<string, IDictionary<string, object>>>
+        {
+            [new ObjectPath("/org/bluez/hci0/dev_AA_BB_CC_11_22_33")] = new Dictionary<string, IDictionary<string, object>>
+            {
+                ["org.bluez.Device1"] = new Dictionary<string, object>
+                {
+                    ["Address"] = "AA:BB:CC:11:22:33",
+                    ["Name"] = "Nothing Ear",
+                    ["Paired"] = true,
+                    ["Connected"] = true,
+                    ["UUIDs"] = new[] { sppUuid.ToString("D") }
+                }
+            },
+            [new ObjectPath("/org/bluez/hci1/dev_AA_BB_CC_11_22_33")] = new Dictionary<string, IDictionary<string, object>>
+            {
+                ["org.bluez.Device1"] = new Dictionary<string, object>
+                {
+                    ["Address"] = "AA:BB:CC:11:22:33",
+                    ["Name"] = "Nothing Ear",
+                    ["Paired"] = true,
+                    ["Connected"] = false,
+                    ["UUIDs"] = new[] { sppUuid.ToString("D") }
+                }
+            }
+        };
+
+        var snap = BlueZDeviceParser.ParseManagedObjects(managed, [sppUuid]);
+        Assert.True(snap.DeviceConnectionByAddress["AA:BB:CC:11:22:33"]);
+        Assert.Single(snap.Ports);
+        Assert.True(snap.Ports[0].IsConnected);
+        Assert.Equal("/org/bluez/hci0/dev_AA_BB_CC_11_22_33", snap.Ports[0].DeviceId);
+    }
+
     private sealed class CollectingMessenger : IWebBridgeMessenger
     {
         private readonly List<string> _messages;

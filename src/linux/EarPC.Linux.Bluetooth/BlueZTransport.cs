@@ -22,8 +22,10 @@ public sealed class BlueZTransport : IBluetoothSerialTransport, IAsyncDisposable
     private readonly string? _systemBusAddressOverride;
 
     private Connection? _systemConnection;
+    private IDisposable? _nameOwnerWatch;
     private string? _localBusName;
     private bool _ownsConnection;
+    private int _disposed;
 
     internal string? LocalBusName => _localBusName;
 
@@ -149,7 +151,16 @@ public sealed class BlueZTransport : IBluetoothSerialTransport, IAsyncDisposable
 
                 var fd = await fdTask.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
                 profile.SetDisconnectionCallback(devicePath, onRemoteDisconnect);
-                return (new LinuxRfcommFdStream(fd), profile);
+                try
+                {
+                    return (new LinuxRfcommFdStream(fd), profile);
+                }
+                catch
+                {
+                    profile.ClearDisconnectionCallback(devicePath);
+                    fd.Dispose();
+                    throw;
+                }
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -208,22 +219,41 @@ public sealed class BlueZTransport : IBluetoothSerialTransport, IAsyncDisposable
 
     private async Task<Connection> EnsureSystemConnectionAsync()
     {
-        if (_systemConnection is not null)
+        var existing = Volatile.Read(ref _systemConnection);
+        if (existing is not null)
         {
-            return _systemConnection;
+            return existing;
         }
 
         await _initLock.WaitAsync().ConfigureAwait(false);
         try
         {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             if (_systemConnection is null)
             {
                 var connection = CreateExplicitSystemConnection(_systemBusAddressOverride);
                 connection.StateChanged += HandleOwnedConnectionStateChanged;
                 var info = await connection.ConnectAsync().ConfigureAwait(false);
-                _systemConnection = connection;
+                Volatile.Write(ref _systemConnection, connection);
                 _localBusName = info.LocalName;
                 _ownsConnection = true;
+
+                try
+                {
+                    var daemon = connection.CreateProxy<IDBusDaemon>("org.freedesktop.DBus", new ObjectPath("/org/freedesktop/DBus"));
+                    _nameOwnerWatch = await daemon.WatchNameOwnerChangedAsync(change =>
+                    {
+                        if (string.Equals(change.name, _serviceName, StringComparison.Ordinal))
+                        {
+                            // bluetoothd restarted or exited: drop cached Profile1 registrations so they re-register cleanly.
+                            _profiles.Clear();
+                        }
+                    }).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // NameOwnerChanged watcher is best-effort (older/minimal bus environments).
+                }
             }
 
             return _systemConnection;
@@ -239,21 +269,26 @@ public sealed class BlueZTransport : IBluetoothSerialTransport, IAsyncDisposable
         if (e.State == ConnectionState.Disconnected && sender is Connection dropped)
         {
             dropped.StateChanged -= HandleOwnedConnectionStateChanged;
-            if (ReferenceEquals(_systemConnection, dropped))
+            if (ReferenceEquals(Volatile.Read(ref _systemConnection), dropped))
             {
-                _systemConnection = null;
+                Volatile.Write(ref _systemConnection, null);
                 _localBusName = null;
                 _profiles.Clear();
+                var watch = Interlocked.Exchange(ref _nameOwnerWatch, null);
+                try { watch?.Dispose(); } catch { }
             }
 
-            try
+            _ = Task.Run(() =>
             {
-                dropped.Dispose();
-            }
-            catch
-            {
-                // Ignore cleanup failure on dropped D-Bus connection.
-            }
+                try
+                {
+                    dropped.Dispose();
+                }
+                catch
+                {
+                    // Ignore cleanup failure on dropped D-Bus connection.
+                }
+            });
         }
     }
 
@@ -292,20 +327,32 @@ public sealed class BlueZTransport : IBluetoothSerialTransport, IAsyncDisposable
             }
             catch (DBusException ex) when (ex.ErrorName == "org.bluez.Error.AlreadyExists")
             {
+                var unregistered = false;
                 try
                 {
                     await profileManager.UnregisterProfileAsync(path).ConfigureAwait(false);
+                    unregistered = true;
                     await profileManager.RegisterProfileAsync(path, serviceUuid.ToString("D"), options).ConfigureAwait(false);
                 }
-                catch
+                catch (Exception retryEx)
                 {
+                    if (unregistered)
+                    {
+                        try { conn.UnregisterObject(handler); } catch { }
+                        throw new IOException($"Failed to re-register BlueZ Profile1 for {serviceUuid:D}: {retryEx.Message}", retryEx);
+                    }
                     // Reuse existing client profile registration if BlueZ still holds it.
                 }
             }
             catch (DBusException ex)
             {
-                conn.UnregisterObject(handler);
+                try { conn.UnregisterObject(handler); } catch { }
                 throw new IOException(BlueZDeviceParser.MapDBusException("BlueZ ProfileManager", ex), ex);
+            }
+            catch
+            {
+                try { conn.UnregisterObject(handler); } catch { }
+                throw;
             }
 
             _profiles[serviceUuid] = handler;
@@ -319,9 +366,19 @@ public sealed class BlueZTransport : IBluetoothSerialTransport, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (_systemConnection is not null)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
         {
-            var profileManager = _systemConnection.CreateProxy<IProfileManager1>(_serviceName, new ObjectPath("/org/bluez"));
+            return;
+        }
+
+        var watch = Interlocked.Exchange(ref _nameOwnerWatch, null);
+        try { watch?.Dispose(); } catch { }
+
+        var conn = Interlocked.Exchange(ref _systemConnection, null);
+        if (conn is not null)
+        {
+            conn.StateChanged -= HandleOwnedConnectionStateChanged;
+            var profileManager = conn.CreateProxy<IProfileManager1>(_serviceName, new ObjectPath("/org/bluez"));
             foreach (var (uuid, profile) in _profiles)
             {
                 try
@@ -335,7 +392,7 @@ public sealed class BlueZTransport : IBluetoothSerialTransport, IAsyncDisposable
 
                 try
                 {
-                    _systemConnection.UnregisterObject(profile);
+                    conn.UnregisterObject(profile);
                 }
                 catch
                 {
@@ -347,12 +404,9 @@ public sealed class BlueZTransport : IBluetoothSerialTransport, IAsyncDisposable
 
             if (_ownsConnection)
             {
-                _systemConnection.Dispose();
+                try { conn.Dispose(); } catch { }
             }
         }
-
-        _initLock.Dispose();
-        _connectLock.Dispose();
     }
 }
 
@@ -369,7 +423,13 @@ internal sealed class BlueZRfcommPort : IBluetoothSerialPort
     }
 
     public BluetoothPortDescriptor Descriptor { get; }
-    public bool IsOpen { get; private set; }
+    public bool IsOpen
+    {
+        get => Volatile.Read(ref _isOpen);
+        private set => Volatile.Write(ref _isOpen, value);
+    }
+    private bool _isOpen;
+    private int _closing;
 
     public async Task OpenAsync(CancellationToken cancellationToken = default)
     {
@@ -378,52 +438,64 @@ internal sealed class BlueZRfcommPort : IBluetoothSerialPort
             return;
         }
 
+        Interlocked.Exchange(ref _closing, 0);
         var (stream, profile) = await _transport.OpenProfileStreamAsync(
             Descriptor,
             HandleRemoteDisconnect,
             cancellationToken).ConfigureAwait(false);
 
-        _stream = stream;
-        _profile = profile;
+        Volatile.Write(ref _stream, stream);
+        Volatile.Write(ref _profile, profile);
         IsOpen = true;
     }
 
     public Task<int> ReadAsync(byte[] buffer, CancellationToken cancellationToken = default)
     {
-        if (!IsOpen || _stream is null)
+        var stream = Volatile.Read(ref _stream);
+        if (!IsOpen || stream is null)
         {
             return Task.FromResult(0);
         }
 
-        return _stream.ReadAsync(buffer, cancellationToken);
+        return stream.ReadAsync(buffer, cancellationToken);
     }
 
     public Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
     {
-        if (!IsOpen || _stream is null)
+        var stream = Volatile.Read(ref _stream);
+        if (!IsOpen || stream is null)
         {
             throw new IOException($"BlueZ RFCOMM port for {Descriptor.DeviceName} is not open.");
         }
 
-        return _stream.WriteAsync(data, cancellationToken);
+        return stream.WriteAsync(data, cancellationToken);
     }
 
     public async Task CloseAsync(CancellationToken cancellationToken = default)
     {
+        var wasOpen = IsOpen;
         IsOpen = false;
-        if (_profile is not null)
+        if (Interlocked.Exchange(ref _closing, 1) != 0)
         {
-            _profile.ClearDisconnectionCallback(new ObjectPath(Descriptor.DeviceId));
-            _profile = null;
+            return;
         }
 
-        if (_stream is not null)
+        var profile = Interlocked.Exchange(ref _profile, null);
+        if (profile is not null)
         {
-            await _stream.DisposeAsync().ConfigureAwait(false);
-            _stream = null;
+            profile.ClearDisconnectionCallback(new ObjectPath(Descriptor.DeviceId));
         }
 
-        await _transport.BestEffortDisconnectProfileAsync(Descriptor).ConfigureAwait(false);
+        var stream = Interlocked.Exchange(ref _stream, null);
+        if (stream is not null)
+        {
+            await stream.DisposeAsync().ConfigureAwait(false);
+        }
+
+        if (wasOpen)
+        {
+            await _transport.BestEffortDisconnectProfileAsync(Descriptor).ConfigureAwait(false);
+        }
     }
 
     public ValueTask DisposeAsync()
@@ -434,6 +506,7 @@ internal sealed class BlueZRfcommPort : IBluetoothSerialPort
     private void HandleRemoteDisconnect()
     {
         IsOpen = false;
-        _stream?.Dispose();
+        var stream = Interlocked.Exchange(ref _stream, null);
+        stream?.Dispose();
     }
 }

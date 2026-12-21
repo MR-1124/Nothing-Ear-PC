@@ -94,7 +94,8 @@
 
     function collectBassState() {
         const hasWidget = !!(document.getElementById("bass_enhance_container") || document.getElementById("selector_bass"));
-        const threeStage = typeof sharedPageUsesThreeStageBass === "function" && !!sharedPageUsesThreeStageBass();
+        const threeStage = (typeof usesThreeStageBass === "function" && !!usesThreeStageBass())
+            || (typeof sharedPageUsesThreeStageBass === "function" && !!sharedPageUsesThreeStageBass());
         const enabled = typeof bassEnhanceEnabled !== "undefined"
             ? !!bassEnhanceEnabled
             : (typeof bass_enhance !== "undefined" && Array.isArray(bass_enhance) && bass_enhance[0] === 1);
@@ -264,6 +265,8 @@
     }
 
     let lastFlyoutJson = "";
+    let lastContextSent = "";
+    let lastDeviceStatusJson = "";
     let sessionRecognizedReported = false;
 
     function maybeReportRecognizedDevice(prodName) {
@@ -313,14 +316,20 @@
             batterySummary = batteryParts.join(" · ");
         }
 
-        if (model) {
+        if (model && model !== lastContextSent) {
+            lastContextSent = model;
             window.earDesktop.setContext(model);
         }
-        postToHost({
+        const statusPayload = {
             type: "deviceStatus",
             model,
             batterySummary
-        });
+        };
+        const statusJson = JSON.stringify(statusPayload);
+        if (statusJson !== lastDeviceStatusJson) {
+            lastDeviceStatusJson = statusJson;
+            postToHost(statusPayload);
+        }
 
         const state = collectFlyoutState();
         const json = JSON.stringify(state);
@@ -348,7 +357,10 @@
 
                 case "setAncStrength":
                     if (typeof setANC === "function") {
-                        const code = ({ high: 3, mid: 4, low: 5, adaptive: 6 }[cmd.strength]);
+                        const isEarOne = typeof modelBase !== "undefined" && modelBase === "B181";
+                        const code = isEarOne
+                            ? ({ low: 3, high: 4 }[cmd.strength])
+                            : ({ high: 3, mid: 4, low: 5, adaptive: 6 }[cmd.strength]);
                         if (code !== undefined) {
                             if (typeof lastAncStrength !== "undefined") {
                                 lastAncStrength = ({ high: 1, mid: 2, low: 3, adaptive: 4 }[cmd.strength]);
@@ -593,8 +605,13 @@
                     if (allSameAnc) {
                         selectedConfig = configs[0];
                     } else if (typeof firmwareVersion !== "undefined" && firmwareVersion && typeof VersionUtils !== "undefined") {
-                        selectedConfig = configs.find((c) =>
-                            VersionUtils.isInVersion(firmwareVersion, c.minFirmware, c.maxFirmware)) || null;
+                        selectedConfig = configs.find((c) => {
+                            try {
+                                return VersionUtils.isInVersion(firmwareVersion, c.minFirmware, c.maxFirmware);
+                            } catch (_) {
+                                return false;
+                            }
+                        }) || null;
                     }
                 }
 
@@ -637,7 +654,11 @@
             const wrappedSetModelBase = function () {
                 const result = origSetModelBase.apply(this, arguments);
                 if (isModelSpecsUnhydrated()) {
-                    if (window.__earPrehydratedSpecs && typeof modelSpecs !== "undefined") {
+                    const stored = parseStoredModel();
+                    const curId = stored ? String(stored.altBase || stored.base || "").trim() : "";
+                    if (window.__earPrehydratedSpecs && window.__earPrehydratedId &&
+                        (window.__earPrehydratedId === curId || (stored && window.__earPrehydratedId === String(stored.base || "").trim())) &&
+                        typeof modelSpecs !== "undefined") {
                         modelSpecs = window.__earPrehydratedSpecs;
                         replayLastAncState();
                     } else {
@@ -817,6 +838,40 @@
             }, 90);
         }
 
+        if (document.documentElement.classList.contains("ear-bento-mode")) {
+            [page1, page2, page3].filter(Boolean).forEach((p) => {
+                p.style.marginTop = "0px";
+                p.style.position = "relative";
+                p.style.zIndex = "1";
+                p.style.pointerEvents = "auto";
+                p.style.opacity = "1";
+            });
+            window.switchPage = function (page, force = false, legacy = true) {
+                const pageCount = page3 ? 3 : 2;
+                let current = window.__earCurrentCarouselPage || 0;
+                if (legacy) {
+                    if (current === 1 && page === 1 && !force) page = 0;
+                    else if (current === 0 && page === 0 && !force) page = 1;
+                    current = Math.max(0, Math.min(pageCount - 1, Number(page) || 0));
+                } else {
+                    current += (page === "next" ? 1 : -1);
+                    if (current >= pageCount) current = 0;
+                    if (current < 0) current = pageCount - 1;
+                }
+                window.__earCurrentCarouselPage = current;
+                if (typeof current_page !== "undefined") {
+                    try { current_page = current; } catch (_) { }
+                }
+                const target = [page1, page2, page3][current];
+                if (target) {
+                    target.classList.remove("ear-bento-pulse");
+                    void target.offsetWidth;
+                    target.classList.add("ear-bento-pulse");
+                }
+            };
+            return;
+        }
+
         // Ensure hidden panes cannot leak clicks or overlap initially
         page1.style.pointerEvents = "auto";
         page1.style.opacity = "1";
@@ -864,15 +919,63 @@
             if (el && (idx < 2 || page3)) {
                 el.onclick = () => {
                     window.__earCurrentCarouselPage = idx;
+                    if (typeof current_page !== "undefined") {
+                        try { current_page = idx; } catch (_) { }
+                    }
                     setPaneVisibility(idx);
                 };
             }
         });
     }
 
+    function installBentoGestureHook() {
+        const hero = document.querySelector(".ear-bento-hero");
+        const panel = document.getElementById("test");
+        const back = document.getElementById("back");
+        if (!hero || !panel || !back || hero.contains(panel)) return;
+
+        const badge = document.createElement("div");
+        badge.className = "ear-gesture-side-badge";
+        hero.append(panel, back, badge);
+        back.setAttribute("role", "button");
+        back.setAttribute("aria-label", "Back to device");
+        back.tabIndex = 0;
+        back.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                back.click();
+            }
+        });
+
+        // The upstream transition hides both cards, moves artwork and schedules a
+        // delayed reveal. Keep its side selection, leaving loadCurrentGestures to
+        // the model's click handler so even a quick Back is synchronous.
+        function open(side) {
+            window.current_side = side;
+            const labels = { l: "LEFT BUD", r: "RIGHT BUD", case: "CASE", dial: "DIAL" };
+            badge.textContent = side === "l" && !document.getElementById("right_ear_peace")
+                ? "CONTROLS" : labels[side];
+            hero.classList.add("ear-gesture-open");
+            panel.scrollTop = 0;
+            back.focus({ preventScroll: true });
+        }
+
+        window.transToLeftGest = open;
+        if (typeof window.transToCaseGest === "function") window.transToCaseGest = () => open("case");
+        if (typeof window.transToDialGest === "function") window.transToDialGest = () => open("dial");
+        window.transBackToLeft = () => hero.classList.remove("ear-gesture-open");
+        hero.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && event.target === back) window.transBackToLeft();
+        });
+    }
+
     function applyBrandingFooter() {
         document.title = "Nothing Ear (PC)";
-        const sub = document.getElementById("settings_subtitle");
+        // Multiple elements share id="settings_subtitle" in upstream ear-web (including Quick Settings / case battery).
+        // Target the bottom disclaimer element specifically so the credit line sits in the footer.
+        const candidates = Array.from(document.querySelectorAll('[id="settings_subtitle"]'));
+        const sub = candidates.find((el) => (el.textContent || "").toLowerCase().includes("unofficial app"))
+            || candidates[candidates.length - 1];
         if (sub && !document.getElementById("mr1124_credit_line")) {
             const credit = document.createElement("div");
             credit.id = "mr1124_credit_line";
@@ -900,11 +1003,83 @@
         applyTheme
     };
 
+    function installBentoDesktopLayout() {
+        const containerTwo = document.getElementById("container_two");
+        const pagesContainer = document.getElementById("pages_container");
+        if (!containerTwo || !pagesContainer) {
+            return;
+        }
+
+        const eqContainer = document.getElementById("eq_container");
+        const page1 = document.getElementById("page_1_container");
+        const page2 = document.getElementById("page_2_container");
+        const page3 = document.getElementById("page_3_container");
+        const eqPanel = document.getElementById("pages_container_two");
+        const controlsGrid = pagesContainer.parentElement;
+        const hero = containerTwo.querySelector('[name="logo"]');
+        const stage = hero ? hero.parentElement : null;
+
+        if (!controlsGrid || !hero || !stage || !page1) {
+            return;
+        }
+
+        document.documentElement.classList.add("ear-bento-mode");
+        if (page3) {
+            document.documentElement.classList.add("ear-bento-has-p3");
+        }
+
+        stage.classList.add("ear-bento-stage");
+        hero.classList.add("ear-bento-hero");
+        controlsGrid.classList.add("ear-bento-controls");
+        pagesContainer.classList.add("ear-bento-dissolve");
+        if (eqContainer) {
+            eqContainer.classList.add("ear-bento-dissolve");
+        }
+        if (page1.parentElement && page1.parentElement !== controlsGrid) {
+            page1.parentElement.classList.add("ear-bento-dissolve");
+        }
+
+        page1.classList.add("ear-bento-tile", page2 ? "ear-bento-anc" : "ear-bento-quick");
+        page2?.classList.add("ear-bento-tile", "ear-bento-bass");
+        if (page3) {
+            page3.classList.add("ear-bento-tile", "ear-bento-quick");
+        }
+        if (eqPanel) {
+            eqPanel.classList.add("ear-bento-tile", "ear-bento-eq");
+        }
+
+        // Some models put Custom after the grid. Move the original buttons in
+        // document order to preserve ear-web's indexed EQ handlers and selection.
+        const presets = eqPanel?.querySelectorAll(".eq-button");
+        if (presets?.length) {
+            const group = presets[0].parentElement;
+            group.classList.add("ear-eq-presets");
+            group.append(...presets);
+        }
+
+        // Clear upstream inline negative margins/z-index/opacity so every tile renders live in CSS Grid.
+        [page1, page2, page3].filter(Boolean).forEach((p) => {
+            p.style.marginTop = "0px";
+            p.style.position = "relative";
+            p.style.zIndex = "1";
+            p.style.opacity = "1";
+            p.style.pointerEvents = "auto";
+        });
+
+        // Remove upstream viewport transform scaling so desktop renders crisp 1:1 native pixels.
+        const c1 = document.getElementById("container_one");
+        if (c1) {
+            c1.style.transform = "none";
+        }
+    }
+
     function attachDeviceObservers() {
         installGlobalErrorDiagnostics();
         if (window.__earInitialTheme) {
             applyTheme(window.__earInitialTheme);
         }
+        installBentoDesktopLayout();
+        installBentoGestureHook();
         installFixedCarouselSwitchPage();
         installAncGuards();
         applyBrandingFooter();
@@ -920,8 +1095,19 @@
             return;
         }
 
+        let liveEmitTimer = null;
+        function scheduleEmitLiveStatus() {
+            if (liveEmitTimer !== null) {
+                return;
+            }
+            liveEmitTimer = setTimeout(() => {
+                liveEmitTimer = null;
+                emitLiveStatus();
+            }, 120);
+        }
+
         if (typeof MutationObserver !== "undefined") {
-            const observer = new MutationObserver(emitLiveStatus);
+            const observer = new MutationObserver(scheduleEmitLiveStatus);
             observer.observe(document.body, {
                 childList: true,
                 characterData: true,
@@ -931,7 +1117,11 @@
         }
 
         // Catch pure JS-variable updates (like ANC/Bass/Spatial/DualConnect) promptly
-        setInterval(emitLiveStatus, 400);
+        setInterval(() => {
+            if (!document.hidden) {
+                emitLiveStatus();
+            }
+        }, 400);
     }
 
     if (document.readyState === "loading") {

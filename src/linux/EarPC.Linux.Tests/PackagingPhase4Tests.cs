@@ -26,12 +26,15 @@ public sealed class PackagingPhase4Tests
     [InlineData("packaging/linux/deb/control.in")]
     [InlineData("packaging/linux/deb/prerm")]
     [InlineData("packaging/linux/deb/postinst")]
+    [InlineData("packaging/linux/deb/postrm")]
     [InlineData("packaging/linux/rpm/nothing-ear-pc.spec")]
     [InlineData("packaging/linux/appimage/AppRun")]
     [InlineData("packaging/linux/arch/PKGBUILD")]
+    [InlineData("packaging/linux/flatpak/io.github.mr1124.nothing_ear_pc.yml")]
     [InlineData("scripts/build-linux-release.sh")]
     [InlineData("scripts/build-linux-release.ps1")]
     [InlineData(".github/workflows/linux-release.yml")]
+    [InlineData(".github/workflows/windows-release.yml")]
     public void LinuxPackagingAndReleaseFilesExistWithoutWindowsLineEndingsWhereRequired(string relativePath)
     {
         var repoRoot = FindRepoRoot();
@@ -67,12 +70,20 @@ public sealed class PackagingPhase4Tests
         var postinst = File.ReadAllText(Path.Combine(repoRoot, "packaging", "linux", "deb", "postinst"));
         Assert.Contains("pkill -x NothingEarPC", postinst, StringComparison.Ordinal);
 
+        var postrm = File.ReadAllText(Path.Combine(repoRoot, "packaging", "linux", "deb", "postrm"));
+        Assert.Contains("update-desktop-database", postrm, StringComparison.Ordinal);
+
         var spec = File.ReadAllText(Path.Combine(repoRoot, "packaging", "linux", "rpm", "nothing-ear-pc.spec"));
         Assert.Contains("Requires:       webkit2gtk4.1", spec, StringComparison.Ordinal);
         Assert.Contains("AGPL-3.0-only", spec, StringComparison.Ordinal);
+        Assert.Contains("%license LICENSE", spec, StringComparison.Ordinal);
 
         var pkgbuild = File.ReadAllText(Path.Combine(repoRoot, "packaging", "linux", "arch", "PKGBUILD"));
         Assert.Contains("webkit2gtk-4.1", pkgbuild, StringComparison.Ordinal);
         Assert.Contains("AGPL-3.0-only", pkgbuild, StringComparison.Ordinal);
+        Assert.Contains("512x512", pkgbuild, StringComparison.Ordinal);
+
+        Assert.True(File.Exists(Path.Combine(repoRoot, "LICENSE")));
+        Assert.True(File.Exists(Path.Combine(repoRoot, "Directory.Build.props")));
     }
 }

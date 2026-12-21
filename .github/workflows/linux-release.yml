@@ -8,21 +8,39 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  EAR_WEB_COMMIT: 108c85457722f10475873f84425964cc0414bd1f
+
 jobs:
   test-and-smoke:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            icu_pkg: libicu74
+          - os: ubuntu-26.04
+            icu_pkg: libicu78
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Fetch upstream ear-web assets
+      - name: Fetch pinned upstream ear-web assets
         run: |
           if [ ! -f ear-web/res/index.html ]; then
-            git clone --depth 1 https://github.com/radiance-project/ear-web.git ear-web
+            mkdir -p ear-web
+            git init ear-web >/dev/null
+            git -C ear-web remote add origin https://github.com/radiance-project/ear-web.git
+            git -C ear-web fetch --depth 1 origin "${EAR_WEB_COMMIT}"
+            git -C ear-web checkout FETCH_HEAD
           fi
 
       - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
             10.0.x
@@ -33,7 +51,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libgtk-3-0t64 \
             libwebkit2gtk-4.1-0 \
-            libicu74 \
+            "${{ matrix.icu_pkg }}" \
             xvfb \
             dbus-x11 \
             libegl1 \
@@ -65,28 +83,47 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Fetch upstream ear-web assets
+      - name: Fetch pinned upstream ear-web assets
         run: |
           if [ ! -f ear-web/res/index.html ]; then
-            git clone --depth 1 https://github.com/radiance-project/ear-web.git ear-web
+            mkdir -p ear-web
+            git init ear-web >/dev/null
+            git -C ear-web remote add origin https://github.com/radiance-project/ear-web.git
+            git -C ear-web fetch --depth 1 origin "${EAR_WEB_COMMIT}"
+            git -C ear-web checkout FETCH_HEAD
           fi
 
       - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
             10.0.x
 
-      - name: Install Debian & RPM packaging dependencies
+      - name: Install Debian, RPM & AppImage packaging dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dpkg-dev rpm fuse3 libfuse2t64 wget
+          sudo apt-get install -y --no-install-recommends dpkg-dev rpm fuse3 libfuse2t64 curl
+          curl -fsSL -o /tmp/appimagetool "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
+          chmod +x /tmp/appimagetool
+          sudo mv /tmp/appimagetool /usr/local/bin/appimagetool || true
 
-      - name: Build Portable tarballs and .deb / .rpm packages (x64 & arm64)
+      - name: Verify tag matches Directory.Build.props version
+        if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          chmod +x scripts/build-linux-release.sh packaging/linux/appimage/AppRun
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          PROP_VER="$(sed -n 's:.*<AppVersion>\(.*\)</AppVersion>.*:\1:p' Directory.Build.props | head -n 1)"
+          if [ "${TAG_VER}" != "${PROP_VER}" ]; then
+            echo "Tag version (${TAG_VER}) does not match Directory.Build.props AppVersion (${PROP_VER})" >&2
+            exit 1
+          fi
+
+      - name: Build Portable tarballs, .deb, .rpm & .AppImage packages (x64 & arm64)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          chmod +x scripts/build-linux-release.sh packaging/linux/appimage/AppRun packaging/linux/deb/postinst packaging/linux/deb/prerm packaging/linux/deb/postrm
           SKIP_TESTS=1 bash scripts/build-linux-release.sh all
 
       - name: Verify generated checksums
@@ -95,7 +132,37 @@ jobs:
           sha256sum -c SHA256SUMS.txt
 
       - name: Upload dist/linux release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: nothing-ear-pc-linux-packages
           path: dist/linux/
+
+  publish-release:
+    concurrency: release-draft-${{ github.ref_name }}
+    needs: package-linux
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download packaged Linux artifacts
+        uses: actions/download-artifact@v6
+        with:
+          name: nothing-ear-pc-linux-packages
+          path: dist/linux/
+
+      - name: Stage verified packages in the release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: dist/linux
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS.txt
+          mv SHA256SUMS.txt SHA256SUMS-linux.txt
+          tag="$GITHUB_REF_NAME"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --verify-tag --draft --title "Nothing Ear (PC) $tag" --generate-notes
+          fi
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          gh release upload "$tag" ./* --clobber

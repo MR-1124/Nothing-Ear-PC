@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -25,17 +26,21 @@ public partial class MainWindow : Window
 
     private TrayIconService? _trayIcon;
     private TrayFlyoutWindow? _flyoutWindow;
+    private GlobalHotkeyService? _hotkeys;
+    private readonly LowBatteryMonitor _lowBatteryMonitor = new();
     private SerialBridgeHost? _serialBridge;
     private MockNothingBluetoothTransport? _mockTransport;
     private FlyoutState _latestFlyoutState = FlyoutState.Disconnected;
     private string? _pendingConnectionError;
+    private readonly object _settingsLock = new();
     private string? _activeBluetoothAddress;
-    private bool _isOnHomeHub = true;
+    private volatile bool _isOnHomeHub = true;
     private readonly CancellationTokenSource _autoConnectCts = new();
-    private readonly HashSet<string> _suppressedAutoConnectAddresses = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, DateTime> _autoConnectCooldowns = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, bool> _wasConnectedByMonitor = new(StringComparer.OrdinalIgnoreCase);
-    private bool _forceExit;
+    private readonly ConcurrentDictionary<string, byte> _suppressedAutoConnectAddresses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, DateTime> _autoConnectCooldowns = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, int> _autoConnectAttempts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, bool> _wasConnectedByMonitor = new(StringComparer.OrdinalIgnoreCase);
+    private volatile bool _forceExit;
     private bool _smokeNavCompleted;
     private bool _mockBtConnectTriggered;
     private bool _mockBtPhaseVerified;
@@ -51,6 +56,7 @@ public partial class MainWindow : Window
     {
         _environment = environment;
         _settings = AppSettingsStore.Load(environment);
+        _diagnostics.AttachLogDirectory(environment.LogsDirectory);
         _debugMode = debugMode;
         _smokeTestMode = smokeTestMode;
         _mockBtTestMode = mockBtTestMode;
@@ -79,6 +85,11 @@ public partial class MainWindow : Window
             _trayIcon.ShowRequested += () => Dispatcher.Invoke(RestoreFromTray);
             _trayIcon.BluetoothSettingsRequested += () => OpenExternalUri("ms-settings:bluetooth");
             _trayIcon.ExitRequested += () => Dispatcher.Invoke(ForceExit);
+
+            _hotkeys = new GlobalHotkeyService(this);
+            _hotkeys.CycleAncRequested += () => Dispatcher.InvokeAsync(CycleAncAsync);
+            _hotkeys.ToggleBassRequested += () => Dispatcher.InvokeAsync(() => DispatchFlyoutCommandAsync(new { action = "toggleBassEnhance" }));
+            _hotkeys.ToggleFlyoutRequested += () => Dispatcher.Invoke(() => _flyoutWindow?.ToggleNearCursor());
 
             WindowsStartupService.Sync(_settings.StartWithWindows, Environment.ProcessPath, _environment.IsPortable);
         }
@@ -118,13 +129,37 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        _hotkeys?.SetEnabled(_settings.GlobalHotkeysEnabled);
         try
         {
             await InitializeWebViewAsync();
             if (!_smokeTestMode && !_mockBtTestMode)
             {
                 _ = Task.Run(() => RunAutoConnectMonitorAsync(_autoConnectCts.Token));
+                if (_settings.CheckForUpdates)
+                {
+                    _ = Task.Run(CheckForUpdatesOnStartupAsync);
+                }
             }
+        }
+        catch (WebView2RuntimeNotFoundException)
+        {
+            if (_smokeTestMode || _mockBtTestMode)
+            {
+                Console.Error.WriteLine("TEST_FAIL: WebView2 runtime not found.");
+                Environment.ExitCode = 1;
+                ForceExit();
+                return;
+            }
+
+            System.Windows.MessageBox.Show(
+                this,
+                "Microsoft Edge WebView2 Evergreen Runtime is required to run Nothing Ear (PC).\n\n" +
+                "Download it from:\nhttps://developer.microsoft.com/microsoft-edge/webview2/",
+                "Nothing Ear (PC) — Missing Runtime",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
         }
         catch (Exception ex)
         {
@@ -145,6 +180,18 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnPowerModeChanged(object? sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == Microsoft.Win32.PowerModes.Resume)
+        {
+            _autoConnectCooldowns.Clear();
+            _autoConnectAttempts.Clear();
+            _suppressedAutoConnectAddresses.Clear();
+            _wasConnectedByMonitor.Clear();
+            _diagnostics.Record("SYS", "power", "System resumed from sleep; reset auto-connect state.");
+        }
+    }
+
     private void MainWindow_Closing(object? sender, CancelEventArgs e)
     {
         if (!_forceExit && !_smokeTestMode && !_mockBtTestMode && _settings.CloseToTray)
@@ -156,8 +203,12 @@ public partial class MainWindow : Window
 
     private async void MainWindow_Closed(object? sender, EventArgs e)
     {
+        Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         try { _autoConnectCts.Cancel(); } catch { }
         _autoConnectCts.Dispose();
+
+        _hotkeys?.Dispose();
+        _hotkeys = null;
 
         _flyoutWindow?.Close();
         _flyoutWindow = null;
@@ -221,11 +272,15 @@ public partial class MainWindow : Window
                 return;
             }
             _pendingConnectionError = null;
-            _activeBluetoothAddress = choice.BluetoothAddress;
-            _suppressedAutoConnectAddresses.Remove(choice.BluetoothAddress);
-            _settings.LastDeviceName = choice.DeviceName;
-            _settings.LastDeviceAddress = choice.BluetoothAddress;
-            AppSettingsStore.Save(_environment, _settings);
+            Volatile.Write(ref _activeBluetoothAddress, choice.BluetoothAddress);
+            _suppressedAutoConnectAddresses.TryRemove(choice.BluetoothAddress, out _);
+            _autoConnectAttempts.TryRemove(choice.BluetoothAddress, out _);
+            lock (_settingsLock)
+            {
+                _settings.LastDeviceName = choice.DeviceName;
+                _settings.LastDeviceAddress = choice.BluetoothAddress;
+                AppSettingsStore.Save(_environment, _settings);
+            }
         };
         _serialBridge.ErrorOccurred += err =>
         {
@@ -328,6 +383,12 @@ public partial class MainWindow : Window
 
     private async void Core_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
+        if (!IsVirtualOriginUri(e.Source))
+        {
+            _diagnostics.Record("WEB-WARN", "origin", $"Blocked web message from untrusted origin: {e.Source}");
+            return;
+        }
+
         try
         {
             if (_serialBridge is not null && await _serialBridge.HandleWebMessageAsync(e.WebMessageAsJson))
@@ -380,6 +441,7 @@ public partial class MainWindow : Window
                         {
                             _latestFlyoutState = parsed;
                             _flyoutWindow?.UpdateState(parsed);
+                            CheckLowBatteryAlerts(parsed);
                         }
                     }
                     break;
@@ -617,7 +679,7 @@ public partial class MainWindow : Window
         bool hasAncSet = _mockTransport?.ReceivedSppCommands.Any(c => c.Command == 0xF00F) == true;
         bool hasAncHighSet = _mockTransport?.ReceivedSppCommands.Any(c => c.Command == 0xF00F && c.Payload.Length >= 2 && c.Payload[0] == 0x01 && c.Payload[1] == 0x01) == true;
         bool hasBatteryPill = BatteryPill.Visibility == Visibility.Visible && BatteryText.Text.Contains("85", StringComparison.Ordinal);
-        bool hasCleanCarousel = op1 < 0.05 && op2 < 0.05 && op3 > 0.9;
+        bool hasCleanCarousel = op1 > 0.9 && op2 > 0.9 && op3 > 0.9;
         bool hasThemeAndCredit = themeVal == "light" && hasCredit;
         bool hasFlyoutState = _latestFlyoutState.IsConnected &&
                               _latestFlyoutState.Battery.Left == 85 &&
@@ -691,6 +753,79 @@ public partial class MainWindow : Window
         }
     }
 
+    internal async Task<IpcResponse> HandleIpcRequestAsync(IpcRequest request)
+    {
+        var ver = AppThemeService.GetAppVersion();
+        switch (request.Command.ToUpperInvariant())
+        {
+            case IpcCommandProtocol.CmdActivate:
+                RestoreFromTray();
+                return IpcResponse.Success("Restored main window.", _latestFlyoutState, ver);
+            case IpcCommandProtocol.CmdStatus:
+                return IpcResponse.Success(null, _latestFlyoutState, ver);
+            case IpcCommandProtocol.CmdFlyout:
+                _flyoutWindow?.ToggleNearCursor();
+                return IpcResponse.Success("Toggled tray flyout.", _latestFlyoutState, ver);
+            case IpcCommandProtocol.CmdQuit:
+                _ = Dispatcher.BeginInvoke(ForceExit);
+                return IpcResponse.Success("Quitting.", version: ver);
+            default:
+                if (!_latestFlyoutState.IsConnected)
+                {
+                    return IpcResponse.Fail("No device is currently connected.");
+                }
+                var cmd = IpcCommandProtocol.ToFlyoutCommand(request, _latestFlyoutState);
+                if (cmd is not null)
+                {
+                    await DispatchFlyoutCommandAsync(cmd);
+                }
+                return IpcResponse.Success($"Executed {request.Command}.", _latestFlyoutState, ver);
+        }
+    }
+
+    private async Task CycleAncAsync()
+    {
+        if (!_latestFlyoutState.IsConnected || !_latestFlyoutState.Anc.Supported)
+        {
+            return;
+        }
+        string next = _latestFlyoutState.Anc.Mode?.ToLowerInvariant() switch
+        {
+            "on" => _latestFlyoutState.Anc.HasTransparency ? "transparency" : "off",
+            "transparency" => "off",
+            _ => "on"
+        };
+        await DispatchFlyoutCommandAsync(new { action = "setAncMode", mode = next });
+    }
+
+    private void CheckLowBatteryAlerts(FlyoutState state)
+    {
+        if (!_settings.LowBatteryAlertsEnabled || _smokeTestMode || _mockBtTestMode)
+        {
+            return;
+        }
+
+        foreach (var alert in _lowBatteryMonitor.Evaluate(state, _settings.LowBatteryThreshold))
+        {
+            string title = LocalizationService.Get("low_battery_title", _settings.Language, alert.DeviceName);
+            string body = LocalizationService.Get("low_battery_body", _settings.Language, alert.Component, alert.Percent);
+            _trayIcon?.ShowNotification(title, body, System.Windows.Forms.ToolTipIcon.Warning);
+            _diagnostics.Record("BAT", alert.Component, $"{alert.DeviceName} dropped to {alert.Percent}%");
+        }
+    }
+
+    private async Task CheckForUpdatesOnStartupAsync()
+    {
+        string current = AppThemeService.GetAppVersion();
+        var result = await UpdateChecker.CheckForUpdateAsync(current);
+        if (result.Success && result.UpdateAvailable && result.LatestVersion is not null)
+        {
+            string msg = LocalizationService.Get("update_available", _settings.Language, result.LatestVersion);
+            _diagnostics.Record("UPD", "github", msg);
+            Dispatcher.Invoke(() => _trayIcon?.ShowNotification("Nothing Ear (PC)", msg));
+        }
+    }
+
     private async Task DispatchFlyoutCommandAsync(object command)
     {
         if (WebView.CoreWebView2 is null)
@@ -756,16 +891,22 @@ public partial class MainWindow : Window
 
     private void HomeButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(_activeBluetoothAddress))
+        string? activeAddr = Volatile.Read(ref _activeBluetoothAddress);
+        if (!string.IsNullOrWhiteSpace(activeAddr))
         {
-            _suppressedAutoConnectAddresses.Add(_activeBluetoothAddress);
+            _suppressedAutoConnectAddresses[activeAddr] = 1;
         }
         WebView.CoreWebView2?.Navigate($"{BluetoothProtocolConstants.VirtualOrigin}/index.html");
     }
 
     private string BuildRememberedDevicesJson()
     {
-        var dto = _settings.RememberedDevices
+        List<RememberedBluetoothDevice> snapshot;
+        lock (_settingsLock)
+        {
+            snapshot = _settings.RememberedDevices.ToList();
+        }
+        var dto = snapshot
             .OrderByDescending(d => d.LastConnectedUtc)
             .Select(d => new
             {
@@ -788,7 +929,7 @@ public partial class MainWindow : Window
         string btAddress = root.TryGetProperty("bluetoothAddress", out var addrEl) ? addrEl.GetString() ?? "" : "";
         if (string.IsNullOrWhiteSpace(btAddress))
         {
-            btAddress = _activeBluetoothAddress ?? _settings.LastDeviceAddress ?? "";
+            btAddress = Volatile.Read(ref _activeBluetoothAddress) ?? _settings.LastDeviceAddress ?? "";
         }
 
         string deviceName = root.TryGetProperty("deviceName", out var nameEl) ? nameEl.GetString() ?? "" : "";
@@ -806,8 +947,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        _settings.UpsertRememberedDevice(btAddress, deviceName, sku, modelBase, modelJson);
-        AppSettingsStore.Save(_environment, _settings);
+        lock (_settingsLock)
+        {
+            _settings.UpsertRememberedDevice(btAddress, deviceName, sku, modelBase, modelJson);
+            AppSettingsStore.Save(_environment, _settings);
+        }
 
         if (WebView.CoreWebView2 is not null)
         {
@@ -822,8 +966,19 @@ public partial class MainWindow : Window
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
-                if (!_settings.AutoConnectRemembered ||
-                    _settings.RememberedDevices.Count == 0 ||
+                List<RememberedBluetoothDevice> snapshot;
+                bool autoConnectEnabled;
+                lock (_settingsLock)
+                {
+                    autoConnectEnabled = _settings.AutoConnectRemembered;
+                    snapshot = _settings.RememberedDevices
+                        .Where(d => !string.IsNullOrWhiteSpace(d.BluetoothAddress) && !string.IsNullOrWhiteSpace(d.Sku))
+                        .OrderByDescending(d => d.LastConnectedUtc)
+                        .ToList();
+                }
+
+                if (!autoConnectEnabled ||
+                    snapshot.Count == 0 ||
                     !_isOnHomeHub ||
                     _serialBridge is null ||
                     _serialBridge.HasOpenPorts ||
@@ -831,11 +986,6 @@ public partial class MainWindow : Window
                 {
                     continue;
                 }
-
-                List<RememberedBluetoothDevice> snapshot = _settings.RememberedDevices
-                    .Where(d => !string.IsNullOrWhiteSpace(d.BluetoothAddress) && !string.IsNullOrWhiteSpace(d.Sku))
-                    .OrderByDescending(d => d.LastConnectedUtc)
-                    .ToList();
 
                 foreach (RememberedBluetoothDevice remembered in snapshot)
                 {
@@ -853,7 +1003,8 @@ public partial class MainWindow : Window
 
                     if (connectedChoice is null)
                     {
-                        _suppressedAutoConnectAddresses.Remove(remembered.BluetoothAddress);
+                        _suppressedAutoConnectAddresses.TryRemove(remembered.BluetoothAddress, out _);
+                        _autoConnectAttempts.TryRemove(remembered.BluetoothAddress, out _);
                         _wasConnectedByMonitor[remembered.BluetoothAddress] = false;
                         continue;
                     }
@@ -861,13 +1012,15 @@ public partial class MainWindow : Window
                     bool wasConnected = _wasConnectedByMonitor.TryGetValue(remembered.BluetoothAddress, out bool prev) && prev;
                     _wasConnectedByMonitor[remembered.BluetoothAddress] = true;
 
-                    if (_suppressedAutoConnectAddresses.Contains(remembered.BluetoothAddress))
+                    if (_suppressedAutoConnectAddresses.ContainsKey(remembered.BluetoothAddress))
                     {
                         continue;
                     }
 
+                    int priorAttempts = _autoConnectAttempts.TryGetValue(remembered.BluetoothAddress, out int att) ? att : 0;
+                    double cooldownSec = Math.Min(300, 20 * Math.Pow(2, Math.Min(priorAttempts, 4)));
                     if (_autoConnectCooldowns.TryGetValue(remembered.BluetoothAddress, out DateTime lastAttempt) &&
-                        (DateTime.UtcNow - lastAttempt).TotalSeconds < 20)
+                        (DateTime.UtcNow - lastAttempt).TotalSeconds < cooldownSec)
                     {
                         continue;
                     }
@@ -884,6 +1037,7 @@ public partial class MainWindow : Window
                     }
 
                     _autoConnectCooldowns[remembered.BluetoothAddress] = DateTime.UtcNow;
+                    _autoConnectAttempts[remembered.BluetoothAddress] = priorAttempts + 1;
 
                     await Dispatcher.InvokeAsync(async () =>
                     {
@@ -972,6 +1126,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog() == true)
         {
             ApplyTheme(_settings.IsLightTheme, animate: true);
+            _hotkeys?.SetEnabled(_settings.GlobalHotkeysEnabled);
         }
 
         if (WebView.CoreWebView2 is not null)

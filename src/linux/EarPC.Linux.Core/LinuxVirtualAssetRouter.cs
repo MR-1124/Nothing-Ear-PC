@@ -148,24 +148,30 @@ public sealed class LinuxVirtualAssetRouter
         }
 
         var trimmedRoute = relativePath.TrimEnd('/');
+        var mainControlSlug = string.Empty;
         if (trimmedRoute.StartsWith(MainControlSegmentPrefix, StringComparison.OrdinalIgnoreCase))
         {
-            var suffix = trimmedRoute[MainControlSegmentPrefix.Length..];
-            if (!string.IsNullOrWhiteSpace(suffix) && !suffix.Contains('/'))
+            mainControlSlug = trimmedRoute[MainControlSegmentPrefix.Length..];
+        }
+        else if (trimmedRoute.StartsWith("MainControl/" + MainControlSegmentPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            mainControlSlug = trimmedRoute[("MainControl/" + MainControlSegmentPrefix).Length..];
+        }
+
+        if (!string.IsNullOrWhiteSpace(mainControlSlug) && !mainControlSlug.Contains('/'))
+        {
+            var fileSlug = mainControlSlug.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+                ? mainControlSlug
+                : $"{mainControlSlug}.html";
+            var logicalHtml = $"{EarWebPrefix}MainControl/{MainControlSegmentPrefix}{fileSlug}";
+            if (TryReadResource(logicalHtml, out var rawHtmlBytes))
             {
-                var fileSlug = suffix.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
-                    ? suffix
-                    : $"{suffix}.html";
-                var logicalHtml = $"{EarWebPrefix}MainControl/{MainControlSegmentPrefix}{fileSlug}";
-                if (TryReadResource(logicalHtml, out var rawHtmlBytes))
-                {
-                    var injectedHtml = InjectDesktopLayerIntoMainControlHtml(Encoding.UTF8.GetString(rawHtmlBytes));
-                    response = new VirtualAssetResponse(
-                        Encoding.UTF8.GetBytes(injectedHtml),
-                        "text/html; charset=utf-8",
-                        logicalHtml);
-                    return true;
-                }
+                var injectedHtml = InjectDesktopLayerIntoMainControlHtml(Encoding.UTF8.GetString(rawHtmlBytes));
+                response = new VirtualAssetResponse(
+                    Encoding.UTF8.GetBytes(injectedHtml),
+                    "text/html; charset=utf-8",
+                    logicalHtml);
+                return true;
             }
         }
 
@@ -303,11 +309,11 @@ public sealed class LinuxVirtualAssetRouter
 
     internal static string InjectDesktopLayerIntoMainControlHtml(string html)
     {
+        // Note: linux-bridge-shim.js and serial-polyfill.js are injected at DocumentStart via
+        // BuildStartupBootstrapScript(); do not double-inject them here.
         const string injection =
             "  <link rel=\"stylesheet\" href=\"/desktop-theme.css\" />\n" +
             "  <link rel=\"stylesheet\" href=\"/linux-theme.css\" />\n" +
-            "  <script src=\"/linux-bridge-shim.js\"></script>\n" +
-            "  <script src=\"/serial-polyfill.js\"></script>\n" +
             "  <script src=\"/desktop-shell.js\"></script>\n";
 
         html = html.Replace("<title>ear (web)</title>", "<title>Nothing Ear (PC)</title>", StringComparison.OrdinalIgnoreCase);

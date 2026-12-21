@@ -6,10 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>EarPC.Linux.Bluetooth</RootNamespace>
-    <Version>1.1.5</Version>
     <Product>Nothing Ear (PC) for Linux</Product>
-    <Authors>MR-1124</Authors>
-    <Company>MR-1124</Company>
     <Description>BlueZ D-Bus and RFCOMM socket transport for Nothing Ear (PC) on Linux</Description>
   </PropertyGroup>
 

@@ -52,7 +52,14 @@ public static class BlueZDeviceParser
                 }
 
                 var connected = ReadBool(deviceProps, "Connected");
-                connectionByAddress[address] = connected;
+                if (connectionByAddress.TryGetValue(address, out var prevConnected))
+                {
+                    connectionByAddress[address] = prevConnected || connected;
+                }
+                else
+                {
+                    connectionByAddress[address] = connected;
+                }
 
                 var paired = ReadBool(deviceProps, "Paired");
                 if (!paired)
@@ -90,6 +97,8 @@ public static class BlueZDeviceParser
         }
 
         var orderedPorts = ports
+            .GroupBy(p => p.PortId, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.OrderByDescending(p => p.IsConnected).First())
             .OrderByDescending(p => p.IsConnected)
             .ThenBy(p => p.DeviceName, StringComparer.OrdinalIgnoreCase)
             .ToList();

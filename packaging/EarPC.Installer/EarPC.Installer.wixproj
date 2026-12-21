@@ -2,11 +2,13 @@
   <PropertyGroup>
     <InstallerPlatform>x64</InstallerPlatform>
     <OutputName>NothingEarPC-Setup-win-x64</OutputName>
+    <AppVersion Condition="'$(AppVersion)' == ''">2.0.0</AppVersion>
     <PublishDir Condition="'$(PublishDir)' == ''">..\..\dist\installer-payload</PublishDir>
-    <DefineConstants>PublishDir=$(PublishDir);IconPath=..\..\src\EarPC.App\Assets\app.ico</DefineConstants>
+    <DefineConstants>PublishDir=$(PublishDir);IconPath=..\..\src\EarPC.App\Assets\app.ico;AppVersion=$(AppVersion)</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
   </ItemGroup>
 </Project>

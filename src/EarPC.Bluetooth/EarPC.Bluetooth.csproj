@@ -7,4 +7,8 @@
     <RootNamespace>EarPC.Bluetooth</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\EarPC.Core\EarPC.Core.csproj" />
+  </ItemGroup>
+
 </Project>

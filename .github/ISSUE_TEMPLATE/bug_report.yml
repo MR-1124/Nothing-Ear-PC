@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a crash, UI glitch, or Bluetooth connection issue
+labels: [ "bug" ]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      placeholder: e.g. v2.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system / platform
+      options:
+        - Windows 11
+        - Windows 10
+        - Ubuntu / Debian (.deb)
+        - Fedora / RHEL / openSUSE (.rpm)
+        - Arch / EndeavourOS
+        - Linux Portable (.tar.gz)
+        - Other Linux
+    validations:
+      required: true
+  - type: input
+    id: distro_details
+    attributes:
+      label: OS / distro version & desktop environment
+      placeholder: e.g. Ubuntu 26.04 (GNOME Wayland), Windows 11 24H2
+  - type: input
+    id: device
+    attributes:
+      label: Audio device model
+      placeholder: e.g. CMF Buds 2, Nothing Ear (a)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened & steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Diagnostics Log (Settings → Diagnostics Log)
+      description: Redact any personal information if needed (MAC addresses are automatically redacted in recent versions).
+      render: text

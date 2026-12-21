@@ -41,7 +41,7 @@
                          Background="{DynamicResource ThemeCardBgBrush}"
                          BorderBrush="{DynamicResource ThemeBorderBrush}"
                          BorderThickness="1"
-                         Padding="6"
+                         Padding="8"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          SelectionChanged="DevicesListBox_SelectionChanged"
                          MouseDoubleClick="DevicesListBox_MouseDoubleClick">
@@ -58,8 +58,8 @@
                                                 Background="{DynamicResource ThemeElevatedBgBrush}"
                                                 BorderBrush="{DynamicResource ThemeBorderBrush}"
                                                 BorderThickness="1"
-                                                CornerRadius="10"
-                                                Padding="12,10">
+                                                CornerRadius="12"
+                                                Padding="14,11">
                                             <ContentPresenter />
                                         </Border>
                                         <ControlTemplate.Triggers>

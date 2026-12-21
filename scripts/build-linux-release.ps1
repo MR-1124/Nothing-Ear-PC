@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$SkipTests,
-    [string]$Version = "1.1.5",
+    [string]$Version = "",
     [string[]]$Rids = @("linux-x64", "linux-arm64")
 )
 
@@ -9,24 +9,49 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $RepoRoot
 
+function Get-PropsValue([string]$Name, [string]$Default) {
+    $propsPath = Join-Path $RepoRoot "Directory.Build.props"
+    if (Test-Path $propsPath) {
+        [xml]$xml = Get-Content $propsPath -Raw
+        $node = $xml.Project.PropertyGroup.$Name | Where-Object { $_ } | Select-Object -First 1
+        if ($node) { return $node.Trim() }
+    }
+    return $Default
+}
+
 function Resolve-DockerExe {
     $cmd = Get-Command docker -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
-    $fallback = "C:\Users\deadx\AppData\Local\Programs\DockerDesktop\resources\bin\docker.exe"
-    if (Test-Path $fallback) {
-        $binDir = Split-Path -Parent $fallback
-        $env:PATH = "$binDir;$env:PATH"
-        return $fallback
+    $candidates = @()
+    if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA "Programs\DockerDesktop\resources\bin\docker.exe") }
+    if ($env:ProgramFiles) { $candidates += (Join-Path $env:ProgramFiles "Docker\Docker\resources\bin\docker.exe") }
+    foreach ($candidate in $candidates) {
+        if (Test-Path $candidate) {
+            $binDir = Split-Path -Parent $candidate
+            $env:PATH = "$binDir;$env:PATH"
+            return $candidate
+        }
     }
     return $null
 }
 
 try {
-    $EarWebIndex = Join-Path $RepoRoot "ear-web\res\index.html"
+    if ([string]::IsNullOrWhiteSpace($Version)) {
+        $Version = Get-PropsValue "AppVersion" "2.0.0"
+    }
+    $EarWebCommit = Get-PropsValue "EarWebCommit" "108c85457722f10475873f84425964cc0414bd1f"
+
+    $EarWebDir = Join-Path $RepoRoot "ear-web"
+    $EarWebIndex = Join-Path $EarWebDir "res\index.html"
     if (-not (Test-Path $EarWebIndex)) {
-        Write-Host "==> Fetching upstream radiance-project/ear-web assets..." -ForegroundColor Cyan
-        git clone --depth 1 https://github.com/radiance-project/ear-web.git (Join-Path $RepoRoot "ear-web")
-        if ($LASTEXITCODE -ne 0) { throw "Failed to clone radiance-project/ear-web" }
+        Write-Host "==> Fetching upstream radiance-project/ear-web ($EarWebCommit) assets..." -ForegroundColor Cyan
+        New-Item -ItemType Directory -Force -Path $EarWebDir | Out-Null
+        git init $EarWebDir | Out-Null
+        git -C $EarWebDir remote add origin https://github.com/radiance-project/ear-web.git
+        git -C $EarWebDir fetch --depth 1 origin $EarWebCommit
+        if ($LASTEXITCODE -ne 0) { throw "Failed to fetch radiance-project/ear-web at $EarWebCommit" }
+        git -C $EarWebDir checkout FETCH_HEAD
+        if ($LASTEXITCODE -ne 0) { throw "Failed to checkout radiance-project/ear-web at $EarWebCommit" }
     }
 
     if (-not $SkipTests) {
@@ -50,7 +75,7 @@ try {
         $installedStage = Join-Path $StageRoot "installed-$rid"
         New-Item -ItemType Directory -Force -Path $portableStage, $installedStage | Out-Null
 
-        Write-Host "==> Cross-publishing Portable $rid..." -ForegroundColor Cyan
+        Write-Host "==> Cross-publishing Portable $rid (v$Version)..." -ForegroundColor Cyan
         dotnet publish "src\linux\EarPC.Linux.App\EarPC.Linux.App.csproj" `
             -c Release `
             -r $rid `
@@ -68,9 +93,10 @@ try {
         [System.IO.File]::WriteAllText((Join-Path $portableStage "portable.mode"), $portableMarker, (New-Object System.Text.UTF8Encoding $false))
         Copy-Item (Join-Path $RepoRoot "icons\dark_mode.png") (Join-Path $portableStage "nothing-ear-pc.png") -Force
         Copy-Item (Join-Path $RepoRoot "packaging\linux\desktop\nothing-ear-pc.desktop") (Join-Path $portableStage "nothing-ear-pc.desktop") -Force
+        Copy-Item (Join-Path $RepoRoot "LICENSE") (Join-Path $portableStage "LICENSE") -Force
         $readmeText = @"
-Nothing Ear (PC) for Linux - Portable Edition ($rid)
-======================================================
+Nothing Ear (PC) v$Version for Linux - Portable Edition ($rid)
+================================================================
 Run ./NothingEarPC directly (executable bit 0755 is preserved when extracted on Linux).
 Settings, remembered Bluetooth devices, and WebKit data are stored in ./data/.
 
@@ -81,7 +107,7 @@ Runtime Dependencies:
 "@ -replace "`r`n", "`n"
         [System.IO.File]::WriteAllText((Join-Path $portableStage "README.txt"), $readmeText, (New-Object System.Text.UTF8Encoding $false))
 
-        Write-Host "==> Cross-publishing Desktop/Installed $rid..." -ForegroundColor Cyan
+        Write-Host "==> Cross-publishing Desktop/Installed $rid (v$Version)..." -ForegroundColor Cyan
         dotnet publish "src\linux\EarPC.Linux.App\EarPC.Linux.App.csproj" `
             -c Release `
             -r $rid `
@@ -110,13 +136,15 @@ tar -C /tmp/pkg-tar -czf '/work-out/__TAR_NAME__' 'NothingEarPC-Portable-__RID__
 DEB_ROOT='/tmp/deb-__DEB_ARCH__'
 mkdir -p "$DEB_ROOT/DEBIAN" "$DEB_ROOT/opt/nothing-ear-pc" "$DEB_ROOT/usr/bin" \
          "$DEB_ROOT/usr/share/applications" "$DEB_ROOT/usr/share/metainfo" \
-         "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps"
+         "$DEB_ROOT/usr/share/icons/hicolor/512x512/apps" \
+         "$DEB_ROOT/usr/share/doc/nothing-ear-pc"
 cp -a '/stage/installed-__RID__/.' "$DEB_ROOT/opt/nothing-ear-pc/"
 chmod 0755 "$DEB_ROOT/opt/nothing-ear-pc/NothingEarPC"
 ln -s /opt/nothing-ear-pc/NothingEarPC "$DEB_ROOT/usr/bin/nothing-ear-pc"
 install -m 0644 /repo/packaging/linux/desktop/nothing-ear-pc.desktop "$DEB_ROOT/usr/share/applications/nothing-ear-pc.desktop"
 install -m 0644 /repo/packaging/linux/desktop/io.github.mr1124.nothing_ear_pc.metainfo.xml "$DEB_ROOT/usr/share/metainfo/io.github.mr1124.nothing_ear_pc.metainfo.xml"
-install -m 0644 /repo/icons/dark_mode.png "$DEB_ROOT/usr/share/icons/hicolor/256x256/apps/nothing-ear-pc.png"
+install -m 0644 /repo/icons/dark_mode.png "$DEB_ROOT/usr/share/icons/hicolor/512x512/apps/nothing-ear-pc.png"
+install -m 0644 /repo/LICENSE "$DEB_ROOT/usr/share/doc/nothing-ear-pc/LICENSE"
 
 INSTALLED_SIZE=$(du -sk "$DEB_ROOT/opt" | awk '{print $1}')
 awk -v v='__VERSION__' -v a='__DEB_ARCH__' -v s="$INSTALLED_SIZE" \
@@ -125,6 +153,7 @@ awk -v v='__VERSION__' -v a='__DEB_ARCH__' -v s="$INSTALLED_SIZE" \
 chmod 0644 "$DEB_ROOT/DEBIAN/control"
 install -m 0755 /repo/packaging/linux/deb/prerm "$DEB_ROOT/DEBIAN/prerm"
 install -m 0755 /repo/packaging/linux/deb/postinst "$DEB_ROOT/DEBIAN/postinst"
+install -m 0755 /repo/packaging/linux/deb/postrm "$DEB_ROOT/DEBIAN/postrm"
 dpkg-deb --root-owner-group --build "$DEB_ROOT" '/work-out/__DEB_NAME__'
 
 if command -v rpmbuild >/dev/null 2>&1; then
@@ -134,6 +163,7 @@ if command -v rpmbuild >/dev/null 2>&1; then
   cp /repo/packaging/linux/desktop/nothing-ear-pc.desktop "$RPM_TOP/SOURCES/nothing-ear-pc.desktop"
   cp /repo/packaging/linux/desktop/io.github.mr1124.nothing_ear_pc.metainfo.xml "$RPM_TOP/SOURCES/io.github.mr1124.nothing_ear_pc.metainfo.xml"
   cp /repo/icons/dark_mode.png "$RPM_TOP/SOURCES/nothing-ear-pc.png"
+  cp /repo/LICENSE "$RPM_TOP/SOURCES/LICENSE"
   cp /repo/packaging/linux/rpm/nothing-ear-pc.spec "$RPM_TOP/SPECS/nothing-ear-pc.spec"
   rpmbuild --define "_topdir $RPM_TOP" --define "_version __VERSION__" --target '__RPM_ARCH__' -bb "$RPM_TOP/SPECS/nothing-ear-pc.spec"
   BUILT_RPM=$(find "$RPM_TOP/RPMS" -name '*.rpm' | head -n 1)
@@ -147,7 +177,7 @@ fi
             $scriptPath = Join-Path $StageRoot "package-$rid.sh"
             [System.IO.File]::WriteAllText($scriptPath, $dockerCmd, (New-Object System.Text.UTF8Encoding $false))
 
-            $img = if (docker images -q earpc-ubuntu-smoke:24.04) { "earpc-ubuntu-smoke:24.04" } else { "ubuntu:24.04" }
+            $img = if (& $DockerExe images -q earpc-ubuntu-smoke:24.04) { "earpc-ubuntu-smoke:24.04" } else { "ubuntu:24.04" }
             & $DockerExe run --rm `
                 -v "${RepoRoot}:/repo:ro" `
                 -v "${StageRoot}:/stage:ro" `
@@ -165,8 +195,18 @@ fi
 
     Remove-Item -Recurse -Force $StageRoot
 
-    Write-Host "==> Writing dist\linux\SHA256SUMS.txt..." -ForegroundColor Cyan
-    $Files = Get-ChildItem -Path $DistDir -File | Where-Object { $_.Extension -in @(".gz", ".deb", ".rpm", ".AppImage") } | Sort-Object Name
+    Write-Host "==> Writing dist\linux\SHA256SUMS.txt (LF)..." -ForegroundColor Cyan
+    $Allowlist = @(
+        "NothingEarPC-Portable-linux-x64.tar.gz",
+        "NothingEarPC-Portable-linux-arm64.tar.gz",
+        "NothingEarPC-linux-amd64.deb",
+        "NothingEarPC-linux-arm64.deb",
+        "NothingEarPC-linux-x86_64.rpm",
+        "NothingEarPC-linux-aarch64.rpm",
+        "NothingEarPC-x86_64.AppImage",
+        "NothingEarPC-aarch64.AppImage"
+    )
+    $Files = $Allowlist | ForEach-Object { Join-Path $DistDir $_ } | Where-Object { Test-Path $_ } | ForEach-Object { Get-Item $_ }
     $HashLines = foreach ($f in $Files) {
         $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $($f.Name)"

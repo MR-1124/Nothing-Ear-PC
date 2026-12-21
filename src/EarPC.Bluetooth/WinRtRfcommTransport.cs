@@ -137,7 +137,12 @@ internal sealed class WinRtRfcommPort : IBluetoothSerialPort
     }
 
     public BluetoothPortDescriptor Descriptor { get; }
-    public bool IsOpen { get; private set; }
+    public bool IsOpen
+    {
+        get => Volatile.Read(ref _isOpen);
+        private set => Volatile.Write(ref _isOpen, value);
+    }
+    private bool _isOpen;
 
     public async Task OpenAsync(CancellationToken cancellationToken = default)
     {
@@ -152,7 +157,7 @@ internal sealed class WinRtRfcommPort : IBluetoothSerialPort
             throw new IOException($"Unable to access Bluetooth RFCOMM service for {Descriptor.DeviceName}. Try toggling Bluetooth off/on or re-pairing in Windows Settings.");
         }
 
-        var socket = new StreamSocket();
+        StreamSocket socket = new();
         try
         {
             try
@@ -166,6 +171,8 @@ internal sealed class WinRtRfcommPort : IBluetoothSerialPort
             }
             catch (COMException)
             {
+                socket.Dispose();
+                socket = new StreamSocket();
                 await ConnectWithTimeoutAsync(
                     socket,
                     service.ConnectionHostName,
@@ -219,6 +226,7 @@ internal sealed class WinRtRfcommPort : IBluetoothSerialPort
         Task finished = await Task.WhenAny(connectTask, cancelTcs.Task);
         if (finished != connectTask)
         {
+            _ = connectTask.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             // Dispose/abort pending WinRT socket connect when cancelled or timed out
             try { socket.Dispose(); } catch { }
             cancellationToken.ThrowIfCancellationRequested();
@@ -271,21 +279,26 @@ internal sealed class WinRtRfcommPort : IBluetoothSerialPort
         }
     }
 
-    public Task CloseAsync(CancellationToken cancellationToken = default)
+    public async Task CloseAsync(CancellationToken cancellationToken = default)
     {
         IsOpen = false;
+        await _writeLock.WaitAsync(CancellationToken.None);
+        try
+        {
+            try { _inputStream?.Dispose(); } catch { }
+            try { _outputStream?.Dispose(); } catch { }
+            try { _socket?.Dispose(); } catch { }
+            try { _service?.Dispose(); } catch { }
 
-        try { _inputStream?.Dispose(); } catch { }
-        try { _outputStream?.Dispose(); } catch { }
-        try { _socket?.Dispose(); } catch { }
-        try { _service?.Dispose(); } catch { }
-
-        _inputStream = null;
-        _outputStream = null;
-        _socket = null;
-        _service = null;
-
-        return Task.CompletedTask;
+            _inputStream = null;
+            _outputStream = null;
+            _socket = null;
+            _service = null;
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
     }
 
     public async ValueTask DisposeAsync()

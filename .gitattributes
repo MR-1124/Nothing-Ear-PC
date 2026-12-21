@@ -1,0 +1,4 @@
+*.sh text eol=lf
+*.yml text eol=lf
+packaging/linux/** text eol=lf
+Directory.Build.props text eol=lf

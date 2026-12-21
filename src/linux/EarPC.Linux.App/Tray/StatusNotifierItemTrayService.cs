@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using EarPC.Linux.App.Interop;
+using EarPC.Linux.Bluetooth.DBus;
 using Tmds.DBus;
 
 [assembly: InternalsVisibleTo("Tmds.DBus.Emit")]
@@ -111,6 +112,8 @@ public sealed class StatusNotifierItemTrayService : IAsyncDisposable
 
     private Connection? _connection;
     private bool _ownsConnection;
+    private readonly object _stateLock = new();
+    private IDisposable? _watcherOwnerSub;
     private (int Width, int Height, byte[] Argb32Data)[] _darkPixmap = [];
     private (int Width, int Height, byte[] Argb32Data)[] _lightPixmap = [];
     private bool _isLightTheme;
@@ -131,28 +134,32 @@ public sealed class StatusNotifierItemTrayService : IAsyncDisposable
         _menuObject = new DBusMenuObject(this);
     }
 
-    public async Task InitializeAsync(IntPtr darkPixbuf, IntPtr lightPixbuf, bool isLightTheme)
+    public Task InitializeAsync(IntPtr darkPixbuf, IntPtr lightPixbuf, bool isLightTheme)
     {
-        if (darkPixbuf != IntPtr.Zero)
-        {
-            var converted = ConvertPixbufToArgb32(darkPixbuf);
-            if (converted.Data.Length > 0)
-            {
-                _darkPixmap = [(converted.Width, converted.Height, converted.Data)];
-            }
-        }
+        // Convert native GdkPixbuf pixel buffers on the caller (GTK) thread before async D-Bus calls.
+        var dark = darkPixbuf != IntPtr.Zero ? ConvertPixbufToArgb32(darkPixbuf) : (0, 0, Array.Empty<byte>());
+        var light = lightPixbuf != IntPtr.Zero ? ConvertPixbufToArgb32(lightPixbuf) : (0, 0, Array.Empty<byte>());
+        return InitializeAsync(dark, light, isLightTheme);
+    }
 
-        if (lightPixbuf != IntPtr.Zero)
+    public async Task InitializeAsync(
+        (int Width, int Height, byte[] Data) dark,
+        (int Width, int Height, byte[] Data) light,
+        bool isLightTheme)
+    {
+        lock (_stateLock)
         {
-            var converted = ConvertPixbufToArgb32(lightPixbuf);
-            if (converted.Data.Length > 0)
+            if (dark.Data.Length > 0)
             {
-                _lightPixmap = [(converted.Width, converted.Height, converted.Data)];
+                _darkPixmap = [(dark.Width, dark.Height, dark.Data)];
             }
+            if (light.Data.Length > 0)
+            {
+                _lightPixmap = [(light.Width, light.Height, light.Data)];
+            }
+            _isLightTheme = isLightTheme;
+            SyncIconPixmapLocked();
         }
-
-        _isLightTheme = isLightTheme;
-        SyncIconPixmap();
 
         try
         {
@@ -172,18 +179,29 @@ public sealed class StatusNotifierItemTrayService : IAsyncDisposable
             await _connection.RegisterObjectAsync(_sniObject).ConfigureAwait(false);
             await _connection.RegisterObjectAsync(_menuObject).ConfigureAwait(false);
 
+            await TryRegisterWithWatcherAsync().ConfigureAwait(false);
+
             try
             {
-                var watcher = _connection.CreateProxy<IStatusNotifierWatcher>(
-                    "org.kde.StatusNotifierWatcher",
-                    new ObjectPath("/StatusNotifierWatcher"));
-                await watcher.RegisterStatusNotifierItemAsync(_serviceName).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-                IsTrayHostAvailable = true;
+                var daemon = _connection.CreateProxy<IDBusDaemon>("org.freedesktop.DBus", new ObjectPath("/org/freedesktop/DBus"));
+                _watcherOwnerSub = await daemon.WatchNameOwnerChangedAsync(change =>
+                {
+                    if (string.Equals(change.name, "org.kde.StatusNotifierWatcher", StringComparison.Ordinal))
+                    {
+                        if (string.IsNullOrEmpty(change.newOwner))
+                        {
+                            IsTrayHostAvailable = false;
+                        }
+                        else
+                        {
+                            _ = TryRegisterWithWatcherAsync();
+                        }
+                    }
+                }).ConfigureAwait(false);
             }
             catch
             {
-                IsTrayHostAvailable = false;
-                // Desktop shell might not expose StatusNotifierWatcher (e.g. vanilla GNOME / minimal WM).
+                // Watcher restart monitoring is best-effort.
             }
         }
         catch
@@ -192,22 +210,48 @@ public sealed class StatusNotifierItemTrayService : IAsyncDisposable
         }
     }
 
+    private async Task TryRegisterWithWatcherAsync()
+    {
+        if (_connection is null)
+        {
+            return;
+        }
+        try
+        {
+            var watcher = _connection.CreateProxy<IStatusNotifierWatcher>(
+                "org.kde.StatusNotifierWatcher",
+                new ObjectPath("/StatusNotifierWatcher"));
+            await watcher.RegisterStatusNotifierItemAsync(_serviceName).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+            IsTrayHostAvailable = true;
+        }
+        catch
+        {
+            IsTrayHostAvailable = false;
+        }
+    }
+
     public void SetTheme(bool isLight)
     {
-        _isLightTheme = isLight;
-        SyncIconPixmap();
+        lock (_stateLock)
+        {
+            _isLightTheme = isLight;
+            SyncIconPixmapLocked();
+        }
         _sniObject.NotifyNewIcon();
     }
 
     public void UpdateStatus(string statusSummary)
     {
         var summary = string.IsNullOrWhiteSpace(statusSummary) ? "Disconnected" : statusSummary.Trim();
-        _sniObject.Props.ToolTip = (string.Empty, _sniObject.Props.IconPixmap, "Nothing Ear (PC)", summary);
+        lock (_stateLock)
+        {
+            _sniObject.Props.ToolTip = (string.Empty, _sniObject.Props.IconPixmap, "Nothing Ear (PC)", summary);
+        }
         _menuObject.UpdateStatusLabel($"Nothing Ear (PC) · {summary}");
         _sniObject.NotifyNewToolTip();
     }
 
-    private void SyncIconPixmap()
+    private void SyncIconPixmapLocked()
     {
         var chosen = _isLightTheme && _lightPixmap.Length > 0
             ? _lightPixmap
@@ -267,6 +311,9 @@ public sealed class StatusNotifierItemTrayService : IAsyncDisposable
 
     public ValueTask DisposeAsync()
     {
+        var watcherSub = Interlocked.Exchange(ref _watcherOwnerSub, null);
+        try { watcherSub?.Dispose(); } catch { }
+
         if (_connection is not null)
         {
             try

@@ -7,11 +7,24 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        if (args.Any(a => a.Equals("--help", StringComparison.OrdinalIgnoreCase) || a.Equals("-h", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine(IpcCommandProtocol.FormatCliHelp());
+            return 0;
+        }
+
         if (args.Any(a => a.Equals("--version", StringComparison.OrdinalIgnoreCase) || a.Equals("-v", StringComparison.OrdinalIgnoreCase)))
         {
-            var version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "1.1.3";
+            var version = LinuxDesktopBridgeHelpers.GetAppVersion();
             Console.WriteLine($"Nothing Ear (PC) {version}");
             return 0;
+        }
+
+        IpcCommandProtocol.TryParseCliArgs(args, out var ipcRequest, out var ipcError);
+        if (ipcError is not null)
+        {
+            Console.Error.WriteLine(ipcError);
+            return 1;
         }
 
         var debugMode = args.Any(a => a.Equals("--debug", StringComparison.OrdinalIgnoreCase));
@@ -57,12 +70,25 @@ public static class Program
         {
             try
             {
-                singleInstance = LinuxSingleInstanceManager.Acquire(replaceStaleInstance: true);
+                singleInstance = LinuxSingleInstanceManager.Acquire(replaceStaleInstance: ipcRequest is null);
                 if (!singleInstance.IsPrimary)
                 {
-                    singleInstance.TryNotifyPrimaryAsync().GetAwaiter().GetResult();
+                    var reqToSend = ipcRequest ?? new IpcRequest { Command = IpcCommandProtocol.CmdActivate };
+                    var response = singleInstance.TrySendRequestAsync(reqToSend).GetAwaiter().GetResult();
+                    if (ipcRequest is not null && response is not null)
+                    {
+                        Console.WriteLine(IpcCommandProtocol.SerializeResponse(response));
+                    }
                     singleInstance.Dispose();
-                    return 0;
+                    return response is { Ok: true } || ipcRequest is null ? 0 : 1;
+                }
+
+                if (ipcRequest is not null &&
+                    !string.Equals(ipcRequest.Command, IpcCommandProtocol.CmdActivate, StringComparison.OrdinalIgnoreCase))
+                {
+                    Console.WriteLine(IpcCommandProtocol.SerializeResponse(IpcResponse.Fail("Nothing Ear (PC) is not currently running.")));
+                    singleInstance.Dispose();
+                    return 1;
                 }
             }
             catch (Exception ex)
@@ -84,6 +110,7 @@ public static class Program
             if (singleInstance is not null)
             {
                 singleInstance.ActivationRequested += window.RequestRestoreFromTray;
+                singleInstance.CommandHandler = window.HandleIpcRequestAsync;
             }
 
             return window.Run();
@@ -106,26 +133,40 @@ public static class Program
 
     internal static bool ShouldUseSoftwareWebKitCompositing()
     {
-        if (string.Equals(Environment.GetEnvironmentVariable("WEBKIT_DISABLE_COMPOSITING_MODE"), "1", StringComparison.Ordinal))
+        var overrideVal = Environment.GetEnvironmentVariable("WEBKIT_DISABLE_COMPOSITING_MODE");
+        if (string.Equals(overrideVal, "1", StringComparison.Ordinal))
         {
             return true;
         }
+        if (string.Equals(overrideVal, "0", StringComparison.Ordinal))
+        {
+            return false;
+        }
 
-        var hasRenderNode = Directory.Exists("/dev/dri") &&
+        var hasRenderNode = false;
+        try
+        {
+            hasRenderNode = Directory.Exists("/dev/dri") &&
                             Directory.EnumerateFileSystemEntries("/dev/dri", "renderD*").Any();
+        }
+        catch
+        {
+            hasRenderNode = false;
+        }
+
         var isHypervisor = false;
         try
         {
             const string vendorPath = "/sys/class/dmi/id/sys_vendor";
-            if (File.Exists(vendorPath))
-            {
-                var vendor = File.ReadAllText(vendorPath);
-                isHypervisor = vendor.Contains("VMware", StringComparison.OrdinalIgnoreCase) ||
-                               vendor.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase) ||
-                               vendor.Contains("QEMU", StringComparison.OrdinalIgnoreCase) ||
-                               vendor.Contains("KVM", StringComparison.OrdinalIgnoreCase) ||
-                               vendor.Contains("Microsoft", StringComparison.OrdinalIgnoreCase);
-            }
+            const string productPath = "/sys/class/dmi/id/product_name";
+            var vendor = File.Exists(vendorPath) ? File.ReadAllText(vendorPath) : string.Empty;
+            var product = File.Exists(productPath) ? File.ReadAllText(productPath) : string.Empty;
+            isHypervisor = vendor.Contains("VMware", StringComparison.OrdinalIgnoreCase) ||
+                           vendor.Contains("VirtualBox", StringComparison.OrdinalIgnoreCase) ||
+                           vendor.Contains("QEMU", StringComparison.OrdinalIgnoreCase) ||
+                           vendor.Contains("KVM", StringComparison.OrdinalIgnoreCase) ||
+                           product.Contains("Virtual Machine", StringComparison.OrdinalIgnoreCase) ||
+                           product.Contains("Hyper-V", StringComparison.OrdinalIgnoreCase);
         }
         catch
         {

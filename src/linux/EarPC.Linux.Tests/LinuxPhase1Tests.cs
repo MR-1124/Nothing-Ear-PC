@@ -37,7 +37,10 @@ public sealed class LinuxPhase1Tests
     {
         var routes = _router.GetMainControlRoutes();
         Assert.True(routes.Count >= 20, $"Expected at least 20 MainControl routes, found {routes.Count}");
-        Assert.Contains("/MainControl_twos", routes, StringComparer.OrdinalIgnoreCase);
+        Assert.True(_router.TryResolve("ear://ear.local/MainControl_twos", out var flatResp));
+        Assert.True(_router.TryResolve("ear://ear.local/MainControl/MainControl_twos", out var nestedResp));
+        Assert.Equal(flatResp.LogicalName, nestedResp.LogicalName);
+        Assert.Equal("text/html; charset=utf-8", nestedResp.ContentType);
 
         foreach (var route in routes)
         {
@@ -49,8 +52,8 @@ public sealed class LinuxPhase1Tests
             var html = Encoding.UTF8.GetString(earResp.Content);
             Assert.Contains("/desktop-theme.css", html, StringComparison.Ordinal);
             Assert.Contains("/linux-theme.css", html, StringComparison.Ordinal);
-            Assert.Contains("/linux-bridge-shim.js", html, StringComparison.Ordinal);
-            Assert.Contains("/serial-polyfill.js", html, StringComparison.Ordinal);
+            Assert.DoesNotContain("/linux-bridge-shim.js", html, StringComparison.Ordinal);
+            Assert.DoesNotContain("/serial-polyfill.js", html, StringComparison.Ordinal);
             Assert.Contains("/desktop-shell.js", html, StringComparison.Ordinal);
         }
     }
@@ -110,9 +113,16 @@ public sealed class LinuxPhase1Tests
         Assert.Contains("window.__serialTest = true;", bootstrap, StringComparison.Ordinal);
         Assert.Contains("window.__earInitialTheme = \"light\";", bootstrap, StringComparison.Ordinal);
         Assert.Contains("AA:BB:CC:DD:EE:FF", bootstrap, StringComparison.Ordinal);
+        Assert.Contains("\"bluetoothAddress\":\"AA:BB:CC:DD:EE:FF\"", bootstrap, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"BluetoothAddress\"", bootstrap, StringComparison.Ordinal);
         Assert.Contains("window.__earAppVersion = \"", bootstrap, StringComparison.Ordinal);
         Assert.Contains("window.__earPlatform = \"linux\";", bootstrap, StringComparison.Ordinal);
-        Assert.Equal("1.1.5", LinuxDesktopBridgeHelpers.GetAppVersion());
+        Assert.Equal("2.0.0", LinuxDesktopBridgeHelpers.GetAppVersion());
+
+        var mainControlHtml = LinuxVirtualAssetRouter.InjectDesktopLayerIntoMainControlHtml("<html><head><title>ear (web)</title></head><body></body></html>");
+        Assert.DoesNotContain("serial-polyfill.js", mainControlHtml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("linux-bridge-shim.js", mainControlHtml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("desktop-shell.js", mainControlHtml, StringComparison.OrdinalIgnoreCase);
 
         Assert.Equal("dark", LinuxDesktopBridgeHelpers.NormalizeTheme(null));
         Assert.Equal("dark", LinuxDesktopBridgeHelpers.NormalizeTheme("invalid"));

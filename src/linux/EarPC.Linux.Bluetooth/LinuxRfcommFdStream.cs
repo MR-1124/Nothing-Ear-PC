@@ -18,6 +18,7 @@ internal sealed class LinuxRfcommFdStream : IDisposable, IAsyncDisposable
     private const int EIntr = 4;
     private const int EAgain = 11;
     private const int PollIntervalMs = 150;
+    private const int WriteTimeoutMs = 10_000;
 
     private readonly SafeHandle _handle;
     private readonly SemaphoreSlim _writeLock = new(1, 1);
@@ -107,7 +108,7 @@ internal sealed class LinuxRfcommFdStream : IDisposable, IAsyncDisposable
 
                 if ((pfd.Revents & (PollErr | PollNval)) != 0)
                 {
-                    return 0;
+                    throw new IOException($"Bluetooth RFCOMM socket error during read (revents=0x{pfd.Revents:X}).");
                 }
 
                 if ((pfd.Revents & PollIn) != 0)
@@ -129,7 +130,7 @@ internal sealed class LinuxRfcommFdStream : IDisposable, IAsyncDisposable
                         continue;
                     }
 
-                    return 0;
+                    throw new IOException($"Bluetooth RFCOMM read failed with errno {err}.");
                 }
 
                 if ((pfd.Revents & PollHup) != 0)
@@ -163,11 +164,17 @@ internal sealed class LinuxRfcommFdStream : IDisposable, IAsyncDisposable
             var fd = _handle.DangerousGetHandle().ToInt32();
             var span = data.Span;
             var offset = 0;
+            var deadlineTick = Environment.TickCount64 + WriteTimeoutMs;
 
             while (offset < span.Length)
             {
                 ct.ThrowIfCancellationRequested();
                 ThrowIfDisposed();
+
+                if (Environment.TickCount64 >= deadlineTick)
+                {
+                    throw new IOException("Timed out writing to Bluetooth RFCOMM socket.");
+                }
 
                 var pfd = new PollFd
                 {
@@ -204,6 +211,7 @@ internal sealed class LinuxRfcommFdStream : IDisposable, IAsyncDisposable
                     if (written > 0)
                     {
                         offset += (int)written;
+                        deadlineTick = Environment.TickCount64 + WriteTimeoutMs;
                         continue;
                     }
 
@@ -246,7 +254,8 @@ internal sealed class LinuxRfcommFdStream : IDisposable, IAsyncDisposable
         }
 
         _handle.Dispose();
-        _writeLock.Dispose();
+        // Do not dispose _writeLock here: an in-flight WriteAsync may still hold/release it
+        // (SemaphoreSlim holds no unmanaged handle unless AvailableWaitHandle is accessed).
     }
 
     public ValueTask DisposeAsync()

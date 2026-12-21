@@ -8,6 +8,7 @@ public sealed class AutoConnectStateTracker
 {
     public static readonly TimeSpan DefaultCooldownWindow = TimeSpan.FromSeconds(20);
 
+    private readonly object _sync = new();
     private readonly Func<DateTime> _utcNow;
     private readonly TimeSpan _cooldownWindow;
     private readonly Dictionary<string, bool> _wasConnectedByMonitor = new(StringComparer.OrdinalIgnoreCase);
@@ -29,36 +30,42 @@ public sealed class AutoConnectStateTracker
         }
 
         var addr = bluetoothAddress.Trim();
-        if (!isCurrentlyConnected)
+        lock (_sync)
         {
-            _suppressedAddresses.Remove(addr);
-            _wasConnectedByMonitor[addr] = false;
-            return false;
+            if (!isCurrentlyConnected)
+            {
+                _suppressedAddresses.Remove(addr);
+                _wasConnectedByMonitor[addr] = false;
+                return false;
+            }
+
+            var wasConnected = _wasConnectedByMonitor.TryGetValue(addr, out var prev) && prev;
+            _wasConnectedByMonitor[addr] = true;
+
+            if (_suppressedAddresses.Contains(addr))
+            {
+                return false;
+            }
+
+            if (_cooldowns.TryGetValue(addr, out var lastAttempt) &&
+                (_utcNow() - lastAttempt) < _cooldownWindow)
+            {
+                return false;
+            }
+
+            needsSettleDelay = !wasConnected;
+            return true;
         }
-
-        var wasConnected = _wasConnectedByMonitor.TryGetValue(addr, out var prev) && prev;
-        _wasConnectedByMonitor[addr] = true;
-
-        if (_suppressedAddresses.Contains(addr))
-        {
-            return false;
-        }
-
-        if (_cooldowns.TryGetValue(addr, out var lastAttempt) &&
-            (_utcNow() - lastAttempt) < _cooldownWindow)
-        {
-            return false;
-        }
-
-        needsSettleDelay = !wasConnected;
-        return true;
     }
 
     public void MarkAttempted(string bluetoothAddress)
     {
         if (!string.IsNullOrWhiteSpace(bluetoothAddress))
         {
-            _cooldowns[bluetoothAddress.Trim()] = _utcNow();
+            lock (_sync)
+            {
+                _cooldowns[bluetoothAddress.Trim()] = _utcNow();
+            }
         }
     }
 
@@ -66,7 +73,21 @@ public sealed class AutoConnectStateTracker
     {
         if (!string.IsNullOrWhiteSpace(bluetoothAddress))
         {
-            _suppressedAddresses.Add(bluetoothAddress.Trim());
+            lock (_sync)
+            {
+                _suppressedAddresses.Add(bluetoothAddress.Trim());
+            }
+        }
+    }
+
+    public void ClearSuppression(string bluetoothAddress)
+    {
+        if (!string.IsNullOrWhiteSpace(bluetoothAddress))
+        {
+            lock (_sync)
+            {
+                _suppressedAddresses.Remove(bluetoothAddress.Trim());
+            }
         }
     }
 }

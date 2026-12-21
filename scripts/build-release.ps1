@@ -7,17 +7,36 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $RepoRoot
 
+function Get-PropsValue([string]$Name, [string]$Default) {
+    $propsPath = Join-Path $RepoRoot "Directory.Build.props"
+    if (Test-Path $propsPath) {
+        [xml]$xml = Get-Content $propsPath -Raw
+        $node = $xml.Project.PropertyGroup.$Name | Where-Object { $_ } | Select-Object -First 1
+        if ($node) { return $node.Trim() }
+    }
+    return $Default
+}
+
 try {
-    $EarWebIndex = Join-Path $RepoRoot "ear-web\res\index.html"
+    $AppVersion = Get-PropsValue "AppVersion" "2.0.0"
+    $EarWebCommit = Get-PropsValue "EarWebCommit" "108c85457722f10475873f84425964cc0414bd1f"
+
+    $EarWebDir = Join-Path $RepoRoot "ear-web"
+    $EarWebIndex = Join-Path $EarWebDir "res\index.html"
     if (-not (Test-Path $EarWebIndex)) {
-        Write-Host "==> Fetching upstream radiance-project/ear-web assets..." -ForegroundColor Cyan
-        git clone --depth 1 https://github.com/radiance-project/ear-web.git (Join-Path $RepoRoot "ear-web")
-        if ($LASTEXITCODE -ne 0) { throw "Failed to clone radiance-project/ear-web" }
+        Write-Host "==> Fetching upstream radiance-project/ear-web ($EarWebCommit) assets..." -ForegroundColor Cyan
+        New-Item -ItemType Directory -Force -Path $EarWebDir | Out-Null
+        git init $EarWebDir | Out-Null
+        git -C $EarWebDir remote add origin https://github.com/radiance-project/ear-web.git
+        git -C $EarWebDir fetch --depth 1 origin $EarWebCommit
+        if ($LASTEXITCODE -ne 0) { throw "Failed to fetch radiance-project/ear-web at $EarWebCommit" }
+        git -C $EarWebDir checkout FETCH_HEAD
+        if ($LASTEXITCODE -ne 0) { throw "Failed to checkout radiance-project/ear-web at $EarWebCommit" }
     }
 
     if (-not $SkipTests) {
         Write-Host "==> Running unit test suite (Release)..." -ForegroundColor Cyan
-        dotnet test "src\EarPC.slnx" -c Release
+        dotnet test "src\EarPC.slnx" -c Release --nologo
         if ($LASTEXITCODE -ne 0) { throw "dotnet test failed with exit code $LASTEXITCODE" }
     }
 
@@ -41,7 +60,7 @@ try {
         }
     }
 
-    Write-Host "==> Publishing Portable single-file executable..." -ForegroundColor Cyan
+    Write-Host "==> Publishing Portable single-file executable (v$AppVersion)..." -ForegroundColor Cyan
     dotnet publish "src\EarPC.App\EarPC.App.csproj" `
         -c Release `
         -r win-x64 `
@@ -55,15 +74,15 @@ try {
         -o $PortableStage
     if ($LASTEXITCODE -ne 0) { throw "Portable publish failed with exit code $LASTEXITCODE" }
 
-    $PortableExeOut = Join-Path $DistDir "NothingEarPC-Portable-win-x64.exe"
     Copy-Item (Join-Path $PortableStage "NothingEarPC.exe") $PortableExeOut -Force
 
     New-Item -ItemType Directory -Force -Path $PortableZipStage | Out-Null
     Copy-Item $PortableExeOut (Join-Path $PortableZipStage "NothingEarPC.exe") -Force
+    Copy-Item (Join-Path $RepoRoot "LICENSE") (Join-Path $PortableZipStage "LICENSE") -Force
     Set-Content -Path (Join-Path $PortableZipStage "portable.mode") -Value "Portable mode enabled. User data is stored in .\data\" -Encoding UTF8
     Set-Content -Path (Join-Path $PortableZipStage "README.txt") -Value @"
-Nothing Ear (PC) - Portable Edition
-===================================
+Nothing Ear (PC) v$AppVersion - Portable Edition
+================================================
 Run NothingEarPC.exe directly. Settings and WebView2 cache are stored in .\data\ beside the executable.
 Requires Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and modern Windows 10).
 "@ -Encoding UTF8
@@ -84,10 +103,11 @@ Requires Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and modern 
         -o $InstallerPayload
     if ($LASTEXITCODE -ne 0) { throw "Installer payload publish failed with exit code $LASTEXITCODE" }
 
-    Write-Host "==> Building Windows Installer (.msi) via WiX..." -ForegroundColor Cyan
+    Write-Host "==> Building Windows Installer (.msi) via WiX (v$AppVersion)..." -ForegroundColor Cyan
     dotnet build "packaging\EarPC.Installer\EarPC.Installer.wixproj" `
         -c Release `
         -p:PublishDir="$InstallerPayload" `
+        -p:AppVersion="$AppVersion" `
         -o $InstallerOut
     if ($LASTEXITCODE -ne 0) { throw "WiX MSI build failed with exit code $LASTEXITCODE" }
 
@@ -97,10 +117,31 @@ Requires Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and modern 
     $FinalMsiOut = Join-Path $DistDir "NothingEarPC-Setup-win-x64.msi"
     Copy-Item $BuiltMsi.FullName $FinalMsiOut -Force
 
+    # Optional Authenticode code signing (enabled when EARPC_CERT_PFX is set).
+    if (-not [string]::IsNullOrWhiteSpace($env:EARPC_CERT_PFX) -and (Test-Path $env:EARPC_CERT_PFX)) {
+        $signtool = Get-Command signtool -ErrorAction SilentlyContinue
+        if ($signtool) {
+            $tsUrl = if ([string]::IsNullOrWhiteSpace($env:EARPC_TIMESTAMP_URL)) { "http://timestamp.digicert.com" } else { $env:EARPC_TIMESTAMP_URL }
+            Write-Host "==> Signing Windows deliverables with Authenticode..." -ForegroundColor Cyan
+            foreach ($target in @($PortableExeOut, $FinalMsiOut)) {
+                $signArgs = @("sign", "/fd", "SHA256", "/f", $env:EARPC_CERT_PFX, "/tr", $tsUrl, "/td", "SHA256")
+                if (-not [string]::IsNullOrEmpty($env:EARPC_CERT_PASSWORD)) {
+                    $signArgs += @("/p", $env:EARPC_CERT_PASSWORD)
+                }
+                $signArgs += $target
+                & $signtool.Source @signArgs
+                if ($LASTEXITCODE -ne 0) { throw "signtool failed for $target with exit code $LASTEXITCODE" }
+            }
+        }
+        else {
+            Write-Host "==> EARPC_CERT_PFX set, but signtool.exe was not found in PATH; skipping signing." -ForegroundColor Yellow
+        }
+    }
+
     # Clean intermediate staging directories so dist/ contains clean release deliverables
     Remove-Item -Recurse -Force $PortableStage, $PortableZipStage, $InstallerPayload, $InstallerOut
 
-    Write-Host "==> Writing SHA256SUMS.txt..." -ForegroundColor Cyan
+    Write-Host "==> Writing SHA256SUMS.txt (LF)..." -ForegroundColor Cyan
     $ReleaseNames = @(
         "NothingEarPC-Portable-win-x64.exe",
         "NothingEarPC-Portable-win-x64.zip",
@@ -111,7 +152,8 @@ Requires Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and modern 
         $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $($f.Name)"
     }
-    Set-Content -Path (Join-Path $DistDir "SHA256SUMS.txt") -Value $HashLines -Encoding ASCII
+    $HashText = ($HashLines -join "`n") + "`n"
+    [System.IO.File]::WriteAllText((Join-Path $DistDir "SHA256SUMS.txt"), $HashText, [System.Text.Encoding]::ASCII)
 
     Write-Host "==> Release build complete:" -ForegroundColor Green
     $Artifacts | Format-Table Name, Length

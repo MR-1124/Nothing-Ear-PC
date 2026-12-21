@@ -179,4 +179,11 @@ public sealed class DesktopQoLPhase3Tests
         Assert.InRange(left, 0, 1920 - 368);
         Assert.InRange(top, 0, 1080 - 510);
     }
+
+    [Fact]
+    public void XdgAutostartEscapesDesktopExecSpecialCharactersIncludingPercent()
+    {
+        var escaped = XdgAutostartService.EscapeDesktopExecArg("/opt/app 100%/\"$test`");
+        Assert.Equal("\"/opt/app 100%%/\\\"\\$test\\`\"", escaped);
+    }
 }

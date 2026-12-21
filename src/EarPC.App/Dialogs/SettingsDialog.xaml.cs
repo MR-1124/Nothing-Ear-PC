@@ -1,9 +1,13 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Media;
 using EarPC.App.Interop;
 using EarPC.App.Services;
 using EarPC.Bluetooth;
+using Brush = System.Windows.Media.Brush;
+using Color = System.Windows.Media.Color;
 
 namespace EarPC.App.Dialogs;
 
@@ -34,7 +38,10 @@ public partial class SettingsDialog : Window
         SourceInitialized += (_, _) => NativeWindowChrome.ApplyThemeFrame(this, _settings.IsLightTheme);
         MouseLeftButtonDown += (_, e) =>
         {
-            if (e.ButtonState == MouseButtonState.Pressed && e.OriginalSource is FrameworkElement)
+            if (e.ButtonState == MouseButtonState.Pressed &&
+                e.OriginalSource is FrameworkElement fe &&
+                fe is not System.Windows.Controls.TextBox &&
+                fe is not System.Windows.Controls.RichTextBox)
             {
                 try { DragMove(); } catch { }
             }
@@ -44,6 +51,14 @@ public partial class SettingsDialog : Window
         AutoConnectCheck.IsChecked = _settings.AutoConnectRemembered;
         CloseToTrayCheck.IsChecked = _settings.CloseToTray;
         MinimizeToTrayCheck.IsChecked = _settings.MinimizeToTray;
+        CheckForUpdatesCheck.IsChecked = _settings.CheckForUpdates;
+        LowBatteryAlertsCheck.IsChecked = _settings.LowBatteryAlertsEnabled;
+        LowBatteryAlertsCheck.Content = $"Notify on low battery (≤ {_settings.LowBatteryThreshold}%)";
+        GlobalHotkeysCheck.IsChecked = _settings.GlobalHotkeysEnabled;
+        LanguageComboBox.ItemsSource = LocalizationService.SupportedLanguages;
+        LanguageComboBox.SelectedItem = LocalizationService.SupportedLanguages.Contains(_settings.Language, StringComparer.OrdinalIgnoreCase)
+            ? _settings.Language.ToLowerInvariant()
+            : "auto";
         DarkModeRadio.IsChecked = !_settings.IsLightTheme;
         LightModeRadio.IsChecked = _settings.IsLightTheme;
         _initializing = false;
@@ -54,6 +69,7 @@ public partial class SettingsDialog : Window
         string modeLabel = _environment.IsPortable ? "Portable" : "Installed";
         StorageSummaryText.Text = $"{modeLabel} · v{appVersion} · {_environment.DataDirectory}";
         RefreshRememberedDeviceText();
+        ApplyConsoleWrap();
         RefreshDiagnosticsText();
     }
 
@@ -66,6 +82,36 @@ public partial class SettingsDialog : Window
         bool isLight = LightModeRadio.IsChecked == true;
         NativeWindowChrome.ApplyThemeFrame(this, isLight);
         _onThemeChanged?.Invoke(isLight);
+        RefreshDiagnosticsText();
+    }
+
+    private void LogFilter_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!_initializing)
+        {
+            RefreshDiagnosticsText();
+        }
+    }
+
+    private void WrapLogCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!_initializing)
+        {
+            ApplyConsoleWrap();
+        }
+    }
+
+    private void ApplyConsoleWrap()
+    {
+        if (DiagnosticsRichTextBox is null)
+        {
+            return;
+        }
+        bool wrap = WrapLogCheck.IsChecked == true;
+        DiagnosticsRichTextBox.Document.PageWidth = wrap ? double.NaN : 2200;
+        DiagnosticsRichTextBox.HorizontalScrollBarVisibility = wrap
+            ? System.Windows.Controls.ScrollBarVisibility.Disabled
+            : System.Windows.Controls.ScrollBarVisibility.Auto;
     }
 
     private void RefreshRememberedDeviceText()
@@ -79,7 +125,7 @@ public partial class SettingsDialog : Window
         else if (!string.IsNullOrWhiteSpace(_settings.LastDeviceAddress))
         {
             string extra = count > 1 ? $" (+{count - 1} more)" : "";
-            RememberedDeviceText.Text = $"Last device: {_settings.LastDeviceName} ({_settings.LastDeviceAddress}){extra}";
+            RememberedDeviceText.Text = $"Last: {_settings.LastDeviceName} ({_settings.LastDeviceAddress}){extra}";
             ForgetDeviceButton.IsEnabled = true;
         }
         else
@@ -89,13 +135,83 @@ public partial class SettingsDialog : Window
         }
     }
 
+    private string GetActiveFilter()
+    {
+        if (FilterBtRadio?.IsChecked == true) return "BT";
+        if (FilterWebRadio?.IsChecked == true) return "WEB";
+        if (FilterErrRadio?.IsChecked == true) return "ERR";
+        return "ALL";
+    }
+
     private void RefreshDiagnosticsText()
     {
-        string text = _diagnostics.FormatAsText();
-        DiagnosticsTextBox.Text = string.IsNullOrEmpty(text)
-            ? "(No Bluetooth packet activity recorded yet)"
-            : text;
-        DiagnosticsTextBox.ScrollToEnd();
+        if (DiagnosticsRichTextBox is null)
+        {
+            return;
+        }
+
+        bool isLight = LightModeRadio?.IsChecked == true;
+        string filter = GetActiveFilter();
+        var entries = _diagnostics.Snapshot();
+        var filtered = entries.Where(e => filter switch
+        {
+            "BT" => e.Direction is "AUTH" or "OPEN" or "CLOSE" or "TX" or "RX" or "ERR",
+            "WEB" => e.Direction.StartsWith("WEB", StringComparison.OrdinalIgnoreCase),
+            "ERR" => e.Direction.Contains("ERR", StringComparison.OrdinalIgnoreCase),
+            _ => true
+        }).ToList();
+
+        LogCountText.Text = filtered.Count == entries.Count
+            ? entries.Count.ToString()
+            : $"{filtered.Count}/{entries.Count}";
+
+        var doc = new FlowDocument();
+        var timeBrush = new SolidColorBrush(isLight ? Color.FromRgb(0x6B, 0x72, 0x80) : Color.FromRgb(0x68, 0x68, 0x76));
+        var msgBrush = new SolidColorBrush(isLight ? Color.FromRgb(0x18, 0x18, 0x1B) : Color.FromRgb(0xD4, 0xD4, 0xDC));
+        var portBrush = new SolidColorBrush(isLight ? Color.FromRgb(0x52, 0x52, 0x5B) : Color.FromRgb(0x88, 0x88, 0x98));
+
+        if (filtered.Count == 0)
+        {
+            doc.Blocks.Add(new Paragraph(new Run("(No matching Bluetooth activity recorded yet)"))
+            {
+                Foreground = timeBrush,
+                Margin = new Thickness(0, 4, 0, 0)
+            });
+        }
+        else
+        {
+            foreach (var entry in filtered)
+            {
+                var p = new Paragraph { Margin = new Thickness(0, 1, 0, 1) };
+                p.Inlines.Add(new Run($"{entry.Timestamp:HH:mm:ss.fff} ") { Foreground = timeBrush });
+                p.Inlines.Add(new Run($"{entry.Direction,-8}")
+                {
+                    Foreground = GetDirectionBrush(entry.Direction, isLight),
+                    FontWeight = FontWeights.SemiBold
+                });
+                p.Inlines.Add(new Run($"{entry.PortId}: ") { Foreground = portBrush });
+                p.Inlines.Add(new Run(entry.Summary) { Foreground = msgBrush });
+                doc.Blocks.Add(p);
+            }
+        }
+
+        DiagnosticsRichTextBox.Document = doc;
+        DiagnosticsRichTextBox.ScrollToEnd();
+    }
+
+    private static Brush GetDirectionBrush(string direction, bool isLight)
+    {
+        return direction.ToUpperInvariant() switch
+        {
+            "AUTH" => new SolidColorBrush(isLight ? Color.FromRgb(0x15, 0x80, 0x3D) : Color.FromRgb(0x4A, 0xDE, 0x80)),
+            "OPEN" => new SolidColorBrush(isLight ? Color.FromRgb(0x1D, 0x4E, 0xD8) : Color.FromRgb(0x60, 0xA5, 0xFA)),
+            "CLOSE" => new SolidColorBrush(isLight ? Color.FromRgb(0x52, 0x52, 0x5B) : Color.FromRgb(0xA1, 0xA1, 0xAA)),
+            "TX" => new SolidColorBrush(isLight ? Color.FromRgb(0x7E, 0x22, 0xCE) : Color.FromRgb(0xC0, 0x84, 0xFC)),
+            "RX" => new SolidColorBrush(isLight ? Color.FromRgb(0x0E, 0x74, 0x90) : Color.FromRgb(0x22, 0xD3, 0xEE)),
+            "ERR" or "WEB-ERR" => new SolidColorBrush(isLight ? Color.FromRgb(0xB9, 0x1C, 0x1C) : Color.FromRgb(0xF8, 0x71, 0x71)),
+            "WEB-WARN" or "BAT" => new SolidColorBrush(isLight ? Color.FromRgb(0xB4, 0x53, 0x09) : Color.FromRgb(0xFB, 0xBF, 0x24)),
+            _ => new SolidColorBrush(isLight ? Color.FromRgb(0x3F, 0x3F, 0x46) : Color.FromRgb(0xA1, 0xA1, 0xAA))
+        };
     }
 
     private void OpenDataFolder_Click(object sender, RoutedEventArgs e)
@@ -115,7 +231,7 @@ public partial class SettingsDialog : Window
 
     private void CopyLog_Click(object sender, RoutedEventArgs e)
     {
-        System.Windows.Clipboard.SetText(DiagnosticsTextBox.Text);
+        System.Windows.Clipboard.SetText(_diagnostics.FormatAsText());
     }
 
     private void ClearLog_Click(object sender, RoutedEventArgs e)
@@ -124,12 +240,52 @@ public partial class SettingsDialog : Window
         RefreshDiagnosticsText();
     }
 
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        string lang = LanguageComboBox.SelectedItem as string ?? _settings.Language;
+        UpdateStatusText.Text = LocalizationService.Get("update_checking", lang);
+
+        var result = await UpdateChecker.CheckForUpdateAsync(AppThemeService.GetAppVersion());
+        if (!result.Success)
+        {
+            UpdateStatusText.Text = LocalizationService.Get("update_failed", lang, result.Error ?? "error");
+        }
+        else if (result.UpdateAvailable && result.LatestVersion is not null)
+        {
+            UpdateStatusText.Text = LocalizationService.Get("update_available", lang, result.LatestVersion);
+            if (!string.IsNullOrWhiteSpace(result.ReleaseUrl) && Uri.TryCreate(result.ReleaseUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+            {
+                var open = System.Windows.MessageBox.Show(
+                    this,
+                    $"A newer version (v{result.LatestVersion}) is available. Open the GitHub release page?",
+                    "Nothing Ear (PC) — Update Available",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Information);
+                if (open == MessageBoxResult.Yes)
+                {
+                    Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+                }
+            }
+        }
+        else
+        {
+            UpdateStatusText.Text = LocalizationService.Get("update_up_to_date", lang, result.CurrentVersion);
+        }
+
+        CheckUpdatesButton.IsEnabled = true;
+    }
+
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
         _settings.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
         _settings.AutoConnectRemembered = AutoConnectCheck.IsChecked == true;
         _settings.CloseToTray = CloseToTrayCheck.IsChecked == true;
         _settings.MinimizeToTray = MinimizeToTrayCheck.IsChecked == true;
+        _settings.CheckForUpdates = CheckForUpdatesCheck.IsChecked == true;
+        _settings.LowBatteryAlertsEnabled = LowBatteryAlertsCheck.IsChecked == true;
+        _settings.GlobalHotkeysEnabled = GlobalHotkeysCheck.IsChecked == true;
+        _settings.Language = LanguageComboBox.SelectedItem as string ?? "auto";
         _settings.Theme = LightModeRadio.IsChecked == true ? "light" : "dark";
         AppSettingsStore.Save(_environment, _settings);
         WindowsStartupService.Sync(_settings.StartWithWindows, Environment.ProcessPath, _environment.IsPortable);

@@ -87,6 +87,11 @@ public static class XdgAutostartService
         sb.Append('"');
         foreach (var ch in arg)
         {
+            if (ch == '%')
+            {
+                sb.Append("%%");
+                continue;
+            }
             if (ch is '\\' or '"' or '$' or '`')
             {
                 sb.Append('\\');

@@ -1,17 +1,30 @@
 # Maintainer: MR-1124
 pkgname=nothing-ear-pc
-pkgver=1.1.5
+pkgver=2.0.0
 pkgrel=1
+_earweb_commit=108c85457722f10475873f84425964cc0414bd1f
 pkgdesc="Native desktop companion for Nothing and CMF audio devices"
 arch=('x86_64' 'aarch64')
-url="https://github.com/MR-1124"
+url="https://github.com/MR-1124/Nothing-Ear-PC"
 license=('AGPL-3.0-only')
 depends=('gtk3' 'webkit2gtk-4.1' 'bluez' 'xdg-utils' 'icu')
 makedepends=('dotnet-sdk>=10.0' 'git')
 options=('!strip' '!debug')
+source=(
+  "${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz"
+  "ear-web-${_earweb_commit}.tar.gz::https://github.com/radiance-project/ear-web/archive/${_earweb_commit}.tar.gz"
+)
+# Run `updpkgsums` after tagging a release to pin exact checksums for AUR submission.
+sha256sums=('SKIP' 'SKIP')
+
+prepare() {
+  cd "${srcdir}/Nothing-Ear-PC-${pkgver}"
+  rm -rf ear-web
+  ln -s "${srcdir}/ear-web-${_earweb_commit}" ear-web
+}
 
 build() {
-  cd "${startdir}/../../.."
+  cd "${srcdir}/Nothing-Ear-PC-${pkgver}"
   local rid="linux-x64"
   if [[ "${CARCH}" == "aarch64" ]]; then
     rid="linux-arm64"
@@ -33,16 +46,19 @@ package() {
   if [[ "${CARCH}" == "aarch64" ]]; then
     rid="linux-arm64"
   fi
+  local repo="${srcdir}/Nothing-Ear-PC-${pkgver}"
 
   install -d "${pkgdir}/opt/nothing-ear-pc" "${pkgdir}/usr/bin"
   cp -a "${srcdir}/publish-${rid}/." "${pkgdir}/opt/nothing-ear-pc/"
   chmod 0755 "${pkgdir}/opt/nothing-ear-pc/NothingEarPC"
   ln -s /opt/nothing-ear-pc/NothingEarPC "${pkgdir}/usr/bin/nothing-ear-pc"
 
-  install -Dm644 "${startdir}/../desktop/nothing-ear-pc.desktop" \
+  install -Dm644 "${repo}/packaging/linux/desktop/nothing-ear-pc.desktop" \
     "${pkgdir}/usr/share/applications/nothing-ear-pc.desktop"
-  install -Dm644 "${startdir}/../desktop/io.github.mr1124.nothing_ear_pc.metainfo.xml" \
+  install -Dm644 "${repo}/packaging/linux/desktop/io.github.mr1124.nothing_ear_pc.metainfo.xml" \
     "${pkgdir}/usr/share/metainfo/io.github.mr1124.nothing_ear_pc.metainfo.xml"
-  install -Dm644 "${startdir}/../../../icons/dark_mode.png" \
-    "${pkgdir}/usr/share/icons/hicolor/256x256/apps/nothing-ear-pc.png"
+  install -Dm644 "${repo}/icons/dark_mode.png" \
+    "${pkgdir}/usr/share/icons/hicolor/512x512/apps/nothing-ear-pc.png"
+  install -Dm644 "${repo}/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }

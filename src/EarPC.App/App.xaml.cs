@@ -17,6 +17,28 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+        if (e.Args.Any(a => string.Equals(a, "--help", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "-h", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine(IpcCommandProtocol.FormatCliHelp());
+            Shutdown(0);
+            return;
+        }
+
+        if (e.Args.Any(a => string.Equals(a, "--version", StringComparison.OrdinalIgnoreCase) || string.Equals(a, "-v", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.WriteLine($"Nothing Ear (PC) {EarPC.App.Services.AppThemeService.GetAppVersion()}");
+            Shutdown(0);
+            return;
+        }
+
+        IpcCommandProtocol.TryParseCliArgs(e.Args, out var ipcRequest, out var ipcError);
+        if (ipcError is not null)
+        {
+            Console.Error.WriteLine(ipcError);
+            Shutdown(1);
+            return;
+        }
+
 #if PORTABLE_BUILD
         const bool defaultPortable = true;
 #else
@@ -36,9 +58,25 @@ public partial class App : System.Windows.Application
             _singleInstance = SingleInstanceManager.Acquire();
             if (!_singleInstance.IsPrimary)
             {
-                await _singleInstance.TryNotifyPrimaryAsync();
+                var reqToSend = ipcRequest ?? new IpcRequest { Command = IpcCommandProtocol.CmdActivate };
+                var response = await _singleInstance.TrySendRequestAsync(reqToSend);
+                if (ipcRequest is not null && response is not null)
+                {
+                    Console.WriteLine(IpcCommandProtocol.SerializeResponse(response));
+                }
                 _singleInstance.Dispose();
-                Shutdown(0);
+                _singleInstance = null;
+                Shutdown(response is { Ok: true } || ipcRequest is null ? 0 : 1);
+                return;
+            }
+
+            if (ipcRequest is not null &&
+                !string.Equals(ipcRequest.Command, IpcCommandProtocol.CmdActivate, StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine(IpcCommandProtocol.SerializeResponse(IpcResponse.Fail("Nothing Ear (PC) is not currently running.")));
+                _singleInstance.Dispose();
+                _singleInstance = null;
+                Shutdown(1);
                 return;
             }
         }
@@ -59,9 +97,13 @@ public partial class App : System.Windows.Application
             window.Show();
         }
 
-        _singleInstance?.StartListening(() =>
+        _singleInstance?.StartListening(async req =>
         {
-            Dispatcher.Invoke(() => window.RestoreFromTray());
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            {
+                return IpcResponse.Fail("Application is shutting down.");
+            }
+            return await Dispatcher.InvokeAsync(() => window.HandleIpcRequestAsync(req)).Task.Unwrap();
         });
     }
 

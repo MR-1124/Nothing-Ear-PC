@@ -21,7 +21,11 @@ internal sealed class LinuxMainWindow
     private readonly AppEnvironment _appEnv;
     private readonly LinuxVirtualAssetRouter _assetRouter = new();
     private readonly ProtocolDiagnosticsLog _diagnostics = new();
+    private readonly LowBatteryMonitor _lowBatteryMonitor = new();
     private readonly List<Delegate> _pinnedDelegates = [];
+    private readonly List<LinuxSettingsDialog> _activeSettingsDialogs = [];
+    private readonly List<TaskCompletionSource> _pendingIdleTcs = [];
+    private readonly object _idleLock = new();
 
     private readonly bool _debugMode;
     private readonly bool _smokeTestMode;
@@ -42,6 +46,7 @@ internal sealed class LinuxMainWindow
     private string? _pendingConnectionError;
     private bool _isOnHomeHub = true;
     private bool _forceExit;
+    private volatile bool _isShuttingDown;
 
     private IntPtr _window;
     private IntPtr _headerBar;
@@ -104,6 +109,7 @@ internal sealed class LinuxMainWindow
         }
 
         _appEnv.EnsureDirectoriesExist();
+        _diagnostics.AttachLogDirectory(_appEnv.LogsDirectory);
         _settings = AppSettingsStore.Load(_appEnv);
 
         LoadWindowIcons();
@@ -188,7 +194,8 @@ internal sealed class LinuxMainWindow
             MarshalToGtk(() =>
             {
                 _pendingConnectionError = null;
-                _activeBluetoothAddress = choice.BluetoothAddress;
+                Volatile.Write(ref _activeBluetoothAddress, choice.BluetoothAddress);
+                _connectionMonitor?.NotifyDeviceAuthorized(choice.BluetoothAddress);
                 _settings.LastDeviceName = choice.DeviceName;
                 _settings.LastDeviceAddress = choice.BluetoothAddress;
                 AppSettingsStore.Save(_appEnv, _settings);
@@ -253,11 +260,31 @@ internal sealed class LinuxMainWindow
 
         _trayService = new StatusNotifierItemTrayService();
         _trayService.ActivateRequested += () => MarshalToGtk(() => _flyoutWindow?.ToggleNearCursor(_settings.IsLightTheme));
+
+        if (_settings.CheckForUpdates)
+        {
+            _ = Task.Run(CheckForUpdatesOnStartupAsync);
+        }
         _trayService.OpenWindowRequested += () => MarshalToGtk(RestoreFromTray);
         _trayService.BluetoothSettingsRequested += () => MarshalToGtk(OpenBluetoothSettings);
         _trayService.QuitRequested += () => MarshalToGtk(ForceExit);
 
-        _ = Task.Run(() => _trayService.InitializeAsync(_darkWindowPixbuf, _lightWindowPixbuf, _settings.IsLightTheme));
+        var darkIconData = _darkWindowPixbuf != IntPtr.Zero
+            ? StatusNotifierItemTrayService.ConvertPixbufToArgb32(_darkWindowPixbuf)
+            : (0, 0, Array.Empty<byte>());
+        var lightIconData = _lightWindowPixbuf != IntPtr.Zero
+            ? StatusNotifierItemTrayService.ConvertPixbufToArgb32(_lightWindowPixbuf)
+            : (0, 0, Array.Empty<byte>());
+        var startInTray = _startInTray && !_smokeTestMode && !_mockBtTestMode;
+        _ = Task.Run(async () =>
+        {
+            await _trayService.InitializeAsync(darkIconData, lightIconData, _settings.IsLightTheme).ConfigureAwait(false);
+            if (startInTray && !_trayService.IsTrayHostAvailable)
+            {
+                // Ensure the user is not stuck with an invisible window on desktops without a StatusNotifierWatcher.
+                MarshalToGtk(RestoreFromTray);
+            }
+        });
 
         if (_serialBridge is not null)
         {
@@ -267,12 +294,20 @@ internal sealed class LinuxMainWindow
                 () => _isOnHomeHub && !_forceExit,
                 (choice, remembered) =>
                 {
+                    if (_isShuttingDown)
+                    {
+                        return Task.CompletedTask;
+                    }
                     var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    lock (_idleLock)
+                    {
+                        _pendingIdleTcs.Add(tcs);
+                    }
                     MarshalToGtk(() =>
                     {
                         try
                         {
-                            if (!_isOnHomeHub || _serialBridge is null || _serialBridge.HasOpenPorts || _webView == IntPtr.Zero)
+                            if (_isShuttingDown || !_isOnHomeHub || _serialBridge is null || _serialBridge.HasOpenPorts || _webView == IntPtr.Zero)
                             {
                                 return;
                             }
@@ -289,8 +324,19 @@ internal sealed class LinuxMainWindow
                         }
                         finally
                         {
+                            lock (_idleLock)
+                            {
+                                _pendingIdleTcs.Remove(tcs);
+                            }
                             tcs.TrySetResult();
                         }
+                    }, onDropped: () =>
+                    {
+                        lock (_idleLock)
+                        {
+                            _pendingIdleTcs.Remove(tcs);
+                        }
+                        tcs.TrySetResult();
                     });
                     return tcs.Task;
                 });
@@ -437,6 +483,11 @@ internal sealed class LinuxMainWindow
         LinuxGtkInterop.gtk_widget_set_valign(rightBox, LinuxGtkInterop.GtkAlignCenter);
         AddHeaderButton(rightBox, "Home", "Return to Device Hub", () =>
         {
+            var activeAddr = Volatile.Read(ref _activeBluetoothAddress);
+            if (!string.IsNullOrWhiteSpace(activeAddr))
+            {
+                _connectionMonitor?.NotifyDeviceDisconnectedManually(activeAddr);
+            }
             LinuxGtkInterop.webkit_web_view_load_uri(_webView, StartUrl);
         });
         AddHeaderButton(rightBox, "Bluetooth", "Open Linux Bluetooth Settings", OpenBluetoothSettings);
@@ -726,12 +777,10 @@ internal sealed class LinuxMainWindow
         {
             try
             {
-                if (_serialBridge is not null && await _serialBridge.HandleWebMessageAsync(rawJson).ConfigureAwait(false))
+                var handled = _serialBridge is not null &&
+                              await _serialBridge.HandleWebMessageAsync(rawJson).ConfigureAwait(false);
+                if (handled)
                 {
-                    if (rawJson.Contains("\"serial:close\"", StringComparison.Ordinal))
-                    {
-                        _connectionMonitor?.NotifyDeviceDisconnectedManually(_activeBluetoothAddress);
-                    }
                     return;
                 }
 
@@ -779,7 +828,7 @@ internal sealed class LinuxMainWindow
                     OpenBluetoothSettings();
                     break;
                 case "openDiagnostics":
-                    ShowDiagnosticsInfo();
+                    OpenSettingsDialog();
                     break;
                 case "webDiagnostic":
                     RecordWebDiagnostic(doc.RootElement);
@@ -805,6 +854,7 @@ internal sealed class LinuxMainWindow
                         {
                             _latestFlyoutState = parsed;
                             _flyoutWindow?.UpdateState(parsed);
+                            CheckLowBatteryAlerts(parsed);
                         }
                     }
                     break;
@@ -836,6 +886,108 @@ internal sealed class LinuxMainWindow
         }
     }
 
+    public Task<IpcResponse> HandleIpcRequestAsync(IpcRequest request)
+    {
+        var tcs = new TaskCompletionSource<IpcResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        MarshalToGtk(() =>
+        {
+            try
+            {
+                var ver = LinuxDesktopBridgeHelpers.GetAppVersion();
+                switch (request.Command.ToUpperInvariant())
+                {
+                    case IpcCommandProtocol.CmdActivate:
+                        RestoreFromTray();
+                        tcs.TrySetResult(IpcResponse.Success("Restored main window.", _latestFlyoutState, ver));
+                        return;
+                    case IpcCommandProtocol.CmdStatus:
+                        tcs.TrySetResult(IpcResponse.Success(null, _latestFlyoutState, ver));
+                        return;
+                    case IpcCommandProtocol.CmdFlyout:
+                        _flyoutWindow?.ToggleNearCursor(_settings.IsLightTheme);
+                        tcs.TrySetResult(IpcResponse.Success("Toggled tray flyout.", _latestFlyoutState, ver));
+                        return;
+                    case IpcCommandProtocol.CmdQuit:
+                        tcs.TrySetResult(IpcResponse.Success("Quitting.", version: ver));
+                        ForceExit();
+                        return;
+                    default:
+                        if (!_latestFlyoutState.IsConnected)
+                        {
+                            tcs.TrySetResult(IpcResponse.Fail("No device is currently connected."));
+                            return;
+                        }
+                        var cmd = IpcCommandProtocol.ToFlyoutCommand(request, _latestFlyoutState);
+                        if (cmd is not null)
+                        {
+                            var json = JsonSerializer.Serialize(cmd);
+                            EvaluateJavaScript($"window.earDesktop?.executeFlyoutCommand({json});");
+                        }
+                        tcs.TrySetResult(IpcResponse.Success($"Executed {request.Command}.", _latestFlyoutState, ver));
+                        return;
+                }
+            }
+            catch (Exception ex)
+            {
+                tcs.TrySetResult(IpcResponse.Fail(ex.Message));
+            }
+        });
+        return tcs.Task;
+    }
+
+    private void CheckLowBatteryAlerts(FlyoutState state)
+    {
+        if (!_settings.LowBatteryAlertsEnabled || _smokeTestMode || _mockBtTestMode)
+        {
+            return;
+        }
+
+        foreach (var alert in _lowBatteryMonitor.Evaluate(state, _settings.LowBatteryThreshold))
+        {
+            var title = LocalizationService.Get("low_battery_title", _settings.Language, alert.DeviceName);
+            var body = LocalizationService.Get("low_battery_body", _settings.Language, alert.Component, alert.Percent);
+            TrySendDesktopNotification(title, body, urgent: true);
+            _diagnostics.Record("BAT", alert.Component, $"{alert.DeviceName} dropped to {alert.Percent}%");
+        }
+    }
+
+    private async Task CheckForUpdatesOnStartupAsync()
+    {
+        var current = LinuxDesktopBridgeHelpers.GetAppVersion();
+        var result = await UpdateChecker.CheckForUpdateAsync(current).ConfigureAwait(false);
+        if (result.Success && result.UpdateAvailable && result.LatestVersion is not null)
+        {
+            var msg = LocalizationService.Get("update_available", _settings.Language, result.LatestVersion);
+            _diagnostics.Record("UPD", "github", msg);
+            TrySendDesktopNotification("Nothing Ear (PC)", msg, urgent: false);
+        }
+    }
+
+    private static void TrySendDesktopNotification(string title, string body, bool urgent)
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        try
+        {
+            var psi = new ProcessStartInfo("notify-send") { UseShellExecute = false };
+            psi.ArgumentList.Add("--app-name=Nothing Ear (PC)");
+            if (urgent)
+            {
+                psi.ArgumentList.Add("--urgency=normal");
+            }
+            psi.ArgumentList.Add(title);
+            psi.ArgumentList.Add(body);
+            using var proc = Process.Start(psi);
+        }
+        catch
+        {
+            // notify-send is optional on minimal Linux installs.
+        }
+    }
+
     private void HandleDeviceRecognized(JsonElement root)
     {
         if (_mockBtTestMode || _smokeTestMode)
@@ -846,7 +998,7 @@ internal sealed class LinuxMainWindow
         var btAddress = root.TryGetProperty("bluetoothAddress", out var addrEl) ? addrEl.GetString() ?? "" : "";
         if (string.IsNullOrWhiteSpace(btAddress))
         {
-            btAddress = _activeBluetoothAddress ?? _settings.LastDeviceAddress ?? "";
+            btAddress = Volatile.Read(ref _activeBluetoothAddress) ?? _settings.LastDeviceAddress ?? "";
         }
 
         var deviceName = root.TryGetProperty("deviceName", out var nameEl) ? nameEl.GetString() ?? "" : "";
@@ -867,7 +1019,7 @@ internal sealed class LinuxMainWindow
         _settings.UpsertRememberedDevice(btAddress, deviceName, sku, modelBase, modelJson);
         AppSettingsStore.Save(_appEnv, _settings);
 
-        var rememberedJson = JsonSerializer.Serialize(_settings.RememberedDevices);
+        var rememberedJson = LinuxDesktopBridgeHelpers.SerializeRememberedDevices(_settings.RememberedDevices);
         EvaluateJavaScript($"window.__earRememberedDevices = {rememberedJson};");
     }
 
@@ -1103,10 +1255,7 @@ internal sealed class LinuxMainWindow
                         ancOnPriority != "important" &&
                         !string.IsNullOrWhiteSpace(ancOnFill) &&
                         stage1Height.Contains("0.75rem", StringComparison.OrdinalIgnoreCase);
-        var hasCleanCarousel = carouselPage == 2 &&
-                               (op1 < 0.05 || inlineOp1 == "0") &&
-                               op2 < 0.05 &&
-                               (op3 > 0.9 || inlineOp3 == "1");
+        var hasCleanCarousel = op1 > 0.9 && op2 > 0.9 && op3 > 0.9;
         var hasThemeAndCredit = themeVal == "light" && hasCredit;
         var hasFlyoutState = _latestFlyoutState.IsConnected &&
                              _latestFlyoutState.Battery.Left == 85 &&
@@ -1174,6 +1323,13 @@ internal sealed class LinuxMainWindow
 
         if (uriString.StartsWith(LinuxVirtualAssetRouter.CustomOrigin, StringComparison.OrdinalIgnoreCase))
         {
+            if (_serialBridge is not null && _serialBridge.HasOpenPorts)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try { await _serialBridge.CloseAllOpenPortsAsync().ConfigureAwait(false); } catch { }
+                });
+            }
             return false;
         }
 
@@ -1286,10 +1442,23 @@ internal sealed class LinuxMainWindow
         return ptr != IntPtr.Zero ? (Marshal.PtrToStringUTF8(ptr) ?? string.Empty) : string.Empty;
     }
 
-    private void MarshalToGtk(Action action)
+    private void MarshalToGtk(Action action) => MarshalToGtk(action, null);
+
+    private void MarshalToGtk(Action action, Action? onDropped)
     {
+        if (_isShuttingDown)
+        {
+            onDropped?.Invoke();
+            return;
+        }
+
         var handle = GCHandle.Alloc(action);
-        LinuxGtkInterop.g_idle_add(IdleTrampoline, GCHandle.ToIntPtr(handle));
+        var sourceId = LinuxGtkInterop.g_idle_add(IdleTrampoline, GCHandle.ToIntPtr(handle));
+        if (sourceId == 0)
+        {
+            handle.Free();
+            onDropped?.Invoke();
+        }
     }
 
     private static int ExecuteMarshaledAction(IntPtr userData)
@@ -1376,25 +1545,25 @@ internal sealed class LinuxMainWindow
               outline-style: none;
             }
             window.ear-dark, headerbar.ear-dark, window.ear-picker-window.ear-dark {
-              background-color: #111114;
-              background-image: none;
+              background-color: #0D0D11;
+              background-image: linear-gradient(to bottom, #16161C, #0F0F13);
               color: #F4F4F6;
-              border-bottom: 1px solid #26262B;
+              border-bottom: 1px solid #26262F;
             }
             window.ear-light, headerbar.ear-light, window.ear-picker-window.ear-light {
-              background-color: #FFFFFF;
-              background-image: none;
+              background-color: #F8F9FB;
+              background-image: linear-gradient(to bottom, #FFFFFF, #F3F4F8);
               color: #111114;
-              border-bottom: 1px solid #E4E4E9;
+              border-bottom: 1px solid #DFE1EA;
             }
             headerbar.ear-dark {
-              min-height: 44px;
-              padding: 4px 10px;
+              min-height: 46px;
+              padding: 4px 12px;
               box-shadow: none;
             }
             headerbar.ear-light {
-              min-height: 44px;
-              padding: 4px 10px;
+              min-height: 46px;
+              padding: 4px 12px;
               box-shadow: none;
             }
             window.ear-dark label,
@@ -1526,41 +1695,47 @@ internal sealed class LinuxMainWindow
             .ear-header-btn {
               min-height: 0;
               min-width: 0;
-              padding: 4px 10px;
-              border-radius: 8px;
-              font-size: 12px;
+              padding: 4px 11px;
+              border-radius: 999px;
+              font-size: 11.5px;
               font-weight: 600;
               box-shadow: none;
               text-shadow: none;
               background-image: none;
+              transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
             }
             .ear-dark button.ear-header-btn,
             .ear-dark .ear-header-btn {
-              background-color: #1E1E24;
+              background-color: #1B1B22;
+              background-image: linear-gradient(to bottom, #22222B, #191920);
               color: #F4F4F6;
-              border: 1px solid #2E2E36;
+              border: 1px solid #2B2B36;
+              border-top-color: #3E3E4E;
             }
             .ear-dark button.ear-header-btn label {
               color: #F4F4F6;
             }
             .ear-dark button.ear-header-btn:hover,
             .ear-dark .ear-header-btn:hover {
-              background-color: #2A2A32;
-              border-color: #3E3E49;
+              background-color: #282832;
+              background-image: linear-gradient(to bottom, #30303C, #24242E);
+              border-color: #454556;
             }
             .ear-light button.ear-header-btn,
             .ear-light .ear-header-btn {
-              background-color: #F4F4F7;
+              background-color: #F2F3F7;
+              background-image: linear-gradient(to bottom, #FFFFFF, #ECEEF3);
               color: #111114;
-              border: 1px solid #DCDCE3;
+              border: 1px solid #D8DAE4;
+              border-top-color: #FFFFFF;
             }
             .ear-light button.ear-header-btn label {
               color: #111114;
             }
             .ear-light button.ear-header-btn:hover,
             .ear-light .ear-header-btn:hover {
-              background-color: #E7E7EE;
-              border-color: #C9C9D4;
+              background-color: #E5E7EF;
+              border-color: #C3C6D4;
             }
             window.ear-picker-window button {
               min-height: 0;
@@ -1599,6 +1774,74 @@ internal sealed class LinuxMainWindow
             .ear-primary-btn {
               font-weight: 700;
             }
+            .ear-console-scroll {
+              border-radius: 10px;
+              border: 1px solid #262630;
+            }
+            .ear-dark .ear-console-scroll,
+            .ear-dark .ear-console-list {
+              background-color: #07070A;
+              border-color: #24242E;
+            }
+            .ear-light .ear-console-scroll,
+            .ear-light .ear-console-list {
+              background-color: #F4F5F8;
+              border-color: #D8DBE4;
+            }
+            .ear-log-row {
+              padding: 2px 6px;
+              font-family: monospace;
+              font-size: 11px;
+            }
+            .ear-log-time, .ear-log-tag, .ear-log-msg, .ear-log-auth, .ear-log-open, .ear-log-tx, .ear-log-rx, .ear-log-err, .ear-log-warn {
+              font-family: monospace;
+              font-size: 11px;
+            }
+            .ear-dark .ear-log-time { color: #6E6E7C; }
+            .ear-light .ear-log-time { color: #6B7280; }
+            .ear-dark .ear-log-msg { color: #D4D4DC; }
+            .ear-light .ear-log-msg { color: #18181B; }
+            .ear-dark .ear-log-auth { color: #4ADE80; font-weight: 700; }
+            .ear-light .ear-log-auth { color: #15803D; font-weight: 700; }
+            .ear-dark .ear-log-open { color: #60A5FA; font-weight: 700; }
+            .ear-light .ear-log-open { color: #1D4ED8; font-weight: 700; }
+            .ear-dark .ear-log-tx { color: #C084FC; font-weight: 700; }
+            .ear-light .ear-log-tx { color: #7E22CE; font-weight: 700; }
+            .ear-dark .ear-log-rx { color: #22D3EE; font-weight: 700; }
+            .ear-light .ear-log-rx { color: #0E7490; font-weight: 700; }
+            .ear-dark .ear-log-err { color: #F87171; font-weight: 700; }
+            .ear-light .ear-log-err { color: #B91C1C; font-weight: 700; }
+            .ear-dark .ear-log-warn { color: #FBBF24; font-weight: 700; }
+            .ear-light .ear-log-warn { color: #B45309; font-weight: 700; }
+            switch {
+              border-radius: 999px;
+              min-width: 40px;
+              min-height: 22px;
+            }
+            .ear-dark switch {
+              background-color: #2A2A34;
+              border: 1px solid #3C3C4A;
+            }
+            .ear-dark switch:checked {
+              background-color: #F4F4F5;
+              border-color: #FFFFFF;
+            }
+            .ear-light switch {
+              background-color: #D5D7E0;
+              border: 1px solid #C2C5D0;
+            }
+            .ear-light switch:checked {
+              background-color: #111114;
+              border-color: #111114;
+            }
+            switch slider {
+              border-radius: 999px;
+              min-width: 16px;
+              min-height: 16px;
+            }
+            .ear-dark switch slider { background-color: #A1A1AA; }
+            .ear-dark switch:checked slider { background-color: #09090B; }
+            .ear-light switch slider { background-color: #FFFFFF; }
             .ear-picker-heading {
               font-size: 15px;
               font-weight: 700;
@@ -1640,28 +1883,34 @@ internal sealed class LinuxMainWindow
               color: #A1A1AA;
             }
             window.ear-flyout-window.ear-dark {
-              background-color: #121215;
-              background-image: none;
+              background-color: #0F0F13;
+              background-image: linear-gradient(to bottom, #17171D, #0E0E12);
               color: #F4F4F6;
-              border: 1px solid #2C2C33;
+              border: 1px solid #2A2A35;
+              border-top-color: #414152;
             }
             window.ear-flyout-window.ear-light {
-              background-color: #F8F8FA;
-              background-image: none;
-              color: #18181B;
-              border: 1px solid #D4D4DC;
+              background-color: #F7F8FB;
+              background-image: linear-gradient(to bottom, #FFFFFF, #F2F3F7);
+              color: #111114;
+              border: 1px solid #D5D7E2;
+              border-top-color: #FFFFFF;
             }
             .ear-flyout-card {
-              padding: 10px;
-              border-radius: 10px;
+              padding: 12px;
+              border-radius: 14px;
             }
             .ear-dark .ear-flyout-card {
-              background-color: #1B1B20;
-              border: 1px solid #282830;
+              background-color: #18181F;
+              background-image: linear-gradient(to bottom, #1F1F27, #16161C);
+              border: 1px solid #282833;
+              border-top-color: #3A3A4A;
             }
             .ear-light .ear-flyout-card {
               background-color: #FFFFFF;
-              border: 1px solid #E2E2E8;
+              background-image: linear-gradient(to bottom, #FFFFFF, #F6F7FB);
+              border: 1px solid #E1E3EC;
+              border-top-color: #FFFFFF;
             }
             .ear-flyout-title {
               font-size: 13px;
@@ -1680,13 +1929,14 @@ internal sealed class LinuxMainWindow
             .ear-flyout-seg {
               min-height: 0;
               min-width: 0;
-              padding: 5px 8px;
-              border-radius: 8px;
+              padding: 6px 10px;
+              border-radius: 10px;
               font-size: 11px;
               font-weight: 600;
               box-shadow: none;
               text-shadow: none;
               background-image: none;
+              transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
             }
             .ear-dark button.ear-flyout-seg,
             .ear-dark .ear-flyout-seg {
@@ -1877,7 +2127,8 @@ internal sealed class LinuxMainWindow
             return;
         }
 
-        var dialog = new LinuxSettingsDialog(
+        LinuxSettingsDialog? dialog = null;
+        dialog = new LinuxSettingsDialog(
             _window,
             _appEnv,
             _settings,
@@ -1887,10 +2138,18 @@ internal sealed class LinuxMainWindow
             folderPath => TryStartDetached("xdg-open", [folderPath]),
             () =>
             {
-                var rememberedJson = JsonSerializer.Serialize(_settings.RememberedDevices);
+                var rememberedJson = LinuxDesktopBridgeHelpers.SerializeRememberedDevices(_settings.RememberedDevices);
                 EvaluateJavaScript($"window.__earRememberedDevices = {rememberedJson};");
                 _connectionMonitor?.WakeNow();
+            },
+            () =>
+            {
+                if (dialog is not null)
+                {
+                    _activeSettingsDialogs.Remove(dialog);
+                }
             });
+        _activeSettingsDialogs.Add(dialog);
         dialog.Show();
     }
 
@@ -2025,6 +2284,18 @@ internal sealed class LinuxMainWindow
 
     private void DisposeServicesSync()
     {
+        _isShuttingDown = true;
+        List<TaskCompletionSource> pending;
+        lock (_idleLock)
+        {
+            pending = [.. _pendingIdleTcs];
+            _pendingIdleTcs.Clear();
+        }
+        foreach (var tcs in pending)
+        {
+            tcs.TrySetResult();
+        }
+
         try
         {
             _flyoutWindow?.Destroy();

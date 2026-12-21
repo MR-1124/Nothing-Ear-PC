@@ -14,6 +14,7 @@ internal sealed class LinuxDevicePicker : IDevicePicker
     private readonly Func<bool> _isLightTheme;
     private readonly Action _openBluetoothSettings;
     private readonly Action<Action> _marshalToGtkThread;
+    private readonly HashSet<PickerDialogSession> _activeSessions = [];
 
     public LinuxDevicePicker(
         Func<IntPtr> getParentWindow,
@@ -49,14 +50,23 @@ internal sealed class LinuxDevicePicker : IDevicePicker
 
             try
             {
-                var session = new PickerDialogSession(
+                PickerDialogSession? session = null;
+                session = new PickerDialogSession(
                     _getParentWindow(),
                     _isLightTheme(),
                     availableDevices,
                     refreshAsync,
                     _openBluetoothSettings,
                     _marshalToGtkThread,
-                    tcs);
+                    tcs,
+                    () =>
+                    {
+                        if (session is not null)
+                        {
+                            _activeSessions.Remove(session);
+                        }
+                    });
+                _activeSessions.Add(session);
                 session.Show();
             }
             catch (Exception ex)
@@ -76,6 +86,7 @@ internal sealed class LinuxDevicePicker : IDevicePicker
         private readonly Action _openBluetoothSettings;
         private readonly Action<Action> _marshalToGtk;
         private readonly TaskCompletionSource<BluetoothDeviceChoice?> _tcs;
+        private readonly Action _onFinished;
         private readonly List<Delegate> _pinnedDelegates = [];
         private readonly List<IntPtr> _rowWidgets = [];
 
@@ -95,7 +106,8 @@ internal sealed class LinuxDevicePicker : IDevicePicker
             Func<Task<IReadOnlyList<BluetoothDeviceChoice>>> refreshAsync,
             Action openBluetoothSettings,
             Action<Action> marshalToGtk,
-            TaskCompletionSource<BluetoothDeviceChoice?> tcs)
+            TaskCompletionSource<BluetoothDeviceChoice?> tcs,
+            Action onFinished)
         {
             _parentWindow = parentWindow;
             _isLight = isLight;
@@ -104,6 +116,7 @@ internal sealed class LinuxDevicePicker : IDevicePicker
             _openBluetoothSettings = openBluetoothSettings;
             _marshalToGtk = marshalToGtk;
             _tcs = tcs;
+            _onFinished = onFinished;
         }
 
         public void Show()
@@ -392,6 +405,7 @@ internal sealed class LinuxDevicePicker : IDevicePicker
                 _dialog = IntPtr.Zero;
                 LinuxGtkInterop.gtk_widget_destroy(dlg);
             }
+            _onFinished();
         }
 
         private TDelegate PinDelegate<TDelegate>(TDelegate del) where TDelegate : Delegate

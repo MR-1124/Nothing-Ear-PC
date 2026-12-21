@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using EarPC.App.Services;
 using EarPC.Bluetooth;
 using Brush = System.Windows.Media.Brush;
@@ -30,9 +31,12 @@ public partial class TrayFlyoutWindow : Window
     private bool _isLightTheme;
     private DateTime _lastDeactivatedUtc = DateTime.MinValue;
     private bool _hasAnchor;
+    private System.Drawing.Point _lastCursorPx;
     private double _lastAnchorX;
     private double _lastAnchorY;
     private bool _isRepositioning;
+    private DispatcherTimer? _bassDebounceTimer;
+    private int _pendingBassLevel;
 
     public event Action<object>? CommandRequested;
     public event Action? OpenMainWindowRequested;
@@ -76,26 +80,26 @@ public partial class TrayFlyoutWindow : Window
 
         var resourceMap = new Dictionary<string, (Color Dark, Color Light)>
         {
-            ["FlyoutBgBrush"] = (Color.FromRgb(0x14, 0x14, 0x16), Color.FromRgb(0xF8, 0xF8, 0xFA)),
-            ["FlyoutBorderBrush"] = (Color.FromRgb(0x2C, 0x2C, 0x33), Color.FromRgb(0xDC, 0xDC, 0xE2)),
-            ["FlyoutCardBgBrush"] = (Color.FromRgb(0x1B, 0x1B, 0x20), Color.FromRgb(0xFF, 0xFF, 0xFF)),
-            ["FlyoutCardBorderBrush"] = (Color.FromRgb(0x28, 0x28, 0x30), Color.FromRgb(0xE4, 0xE4, 0xEA)),
-            ["FlyoutBtnBgBrush"] = (Color.FromRgb(0x1F, 0x1F, 0x25), Color.FromRgb(0xEC, 0xEC, 0xF0)),
-            ["FlyoutBtnHoverBgBrush"] = (Color.FromRgb(0x2A, 0x2A, 0x32), Color.FromRgb(0xE0, 0xE0, 0xE6)),
-            ["FlyoutBtnBorderBrush"] = (Color.FromRgb(0x32, 0x32, 0x3A), Color.FromRgb(0xD4, 0xD4, 0xDC)),
-            ["FlyoutSeparatorBrush"] = (Color.FromRgb(0x26, 0x26, 0x2D), Color.FromRgb(0xE4, 0xE4, 0xEA)),
-            ["FlyoutTextPrimaryBrush"] = (Color.FromRgb(0xF4, 0xF4, 0xF5), Color.FromRgb(0x18, 0x18, 0x1B)),
+            ["FlyoutBgBrush"] = (Color.FromRgb(0x10, 0x10, 0x14), Color.FromRgb(0xF8, 0xF9, 0xFB)),
+            ["FlyoutBorderBrush"] = (Color.FromRgb(0x2E, 0x2E, 0x38), Color.FromRgb(0xDA, 0xDC, 0xE5)),
+            ["FlyoutCardBgBrush"] = (Color.FromRgb(0x18, 0x18, 0x1E), Color.FromRgb(0xFF, 0xFF, 0xFF)),
+            ["FlyoutCardBorderBrush"] = (Color.FromRgb(0x29, 0x29, 0x33), Color.FromRgb(0xE4, 0xE6, 0xEE)),
+            ["FlyoutBtnBgBrush"] = (Color.FromRgb(0x1E, 0x1E, 0x25), Color.FromRgb(0xEC, 0xEE, 0xF3)),
+            ["FlyoutBtnHoverBgBrush"] = (Color.FromRgb(0x2A, 0x2A, 0x33), Color.FromRgb(0xE0, 0xE2, 0xEA)),
+            ["FlyoutBtnBorderBrush"] = (Color.FromRgb(0x34, 0x34, 0x40), Color.FromRgb(0xD2, 0xD5, 0xDF)),
+            ["FlyoutSeparatorBrush"] = (Color.FromRgb(0x26, 0x26, 0x2F), Color.FromRgb(0xE4, 0xE6, 0xEE)),
+            ["FlyoutTextPrimaryBrush"] = (Color.FromRgb(0xF4, 0xF4, 0xF5), Color.FromRgb(0x11, 0x11, 0x14)),
             ["FlyoutTextSecondaryBrush"] = (Color.FromRgb(0xD4, 0xD4, 0xD8), Color.FromRgb(0x3F, 0x3F, 0x46)),
             ["FlyoutTextMutedBrush"] = (Color.FromRgb(0xA1, 0xA1, 0xAA), Color.FromRgb(0x52, 0x52, 0x5B)),
-            ["FlyoutTileIdleBgBrush"] = (Color.FromRgb(0x1C, 0x1C, 0x21), Color.FromRgb(0xEF, 0xEF, 0xF4)),
-            ["FlyoutTileIdleBorderBrush"] = (Color.FromRgb(0x2B, 0x2B, 0x32), Color.FromRgb(0xDD, 0xDD, 0xE4)),
-            ["FlyoutTileHoverBorderBrush"] = (Color.FromRgb(0x48, 0x48, 0x52), Color.FromRgb(0xA1, 0xA1, 0xAA)),
+            ["FlyoutTileIdleBgBrush"] = (Color.FromRgb(0x1A, 0x1A, 0x20), Color.FromRgb(0xEF, 0xF0, 0xF5)),
+            ["FlyoutTileIdleBorderBrush"] = (Color.FromRgb(0x2B, 0x2B, 0x34), Color.FromRgb(0xDD, 0xDF, 0xE7)),
+            ["FlyoutTileHoverBorderBrush"] = (Color.FromRgb(0x4A, 0x4A, 0x58), Color.FromRgb(0x9E, 0xA2, 0xB0)),
             ["FlyoutIconIdleFgBrush"] = (Color.FromRgb(0xA1, 0xA1, 0xAA), Color.FromRgb(0x52, 0x52, 0x5B)),
-            ["FlyoutIconHoverBgBrush"] = (Color.FromRgb(0x25, 0x25, 0x2B), Color.FromRgb(0xE4, 0xE4, 0xEA)),
-            ["FlyoutIconHoverFgBrush"] = (Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0x18, 0x18, 0x1B)),
-            ["FlyoutAccentBgBrush"] = (Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0x18, 0x18, 0x1B)),
+            ["FlyoutIconHoverBgBrush"] = (Color.FromRgb(0x25, 0x25, 0x2D), Color.FromRgb(0xE3, 0xE5, 0xEC)),
+            ["FlyoutIconHoverFgBrush"] = (Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0x11, 0x11, 0x14)),
+            ["FlyoutAccentBgBrush"] = (Color.FromRgb(0xF4, 0xF4, 0xF5), Color.FromRgb(0x11, 0x11, 0x14)),
             ["FlyoutAccentFgBrush"] = (Color.FromRgb(0x09, 0x09, 0x0B), Color.FromRgb(0xFF, 0xFF, 0xFF)),
-            ["FlyoutBarTrackBrush"] = (Color.FromRgb(0x2E, 0x2E, 0x36), Color.FromRgb(0xD4, 0xD4, 0xDC)),
+            ["FlyoutBarTrackBrush"] = (Color.FromRgb(0x2E, 0x2E, 0x38), Color.FromRgb(0xD5, 0xD7, 0xE0)),
             ["FlyoutStatusFgBrush"] = (Color.FromRgb(0x4A, 0xDE, 0x80), Color.FromRgb(0x15, 0x80, 0x3D))
         };
 
@@ -144,26 +148,30 @@ public partial class TrayFlyoutWindow : Window
     private void ShowAtWorkAreaAnchor()
     {
         System.Drawing.Point cursor = System.Windows.Forms.Control.MousePosition;
-        var source = PresentationSource.FromVisual(this);
-        double dpiScaleX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
-        double dpiScaleY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
+        _lastCursorPx = cursor;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        double dpiScaleX = dpi.DpiScaleX > 0 ? 1.0 / dpi.DpiScaleX : 1.0;
+        double dpiScaleY = dpi.DpiScaleY > 0 ? 1.0 / dpi.DpiScaleY : 1.0;
 
         _lastAnchorX = cursor.X * dpiScaleX;
         _lastAnchorY = cursor.Y * dpiScaleY;
         _hasAnchor = true;
 
         RepositionWithinWorkArea();
+        AnimateShellEnter();
         Show();
         Activate();
 
-        // First Show() creates the PresentationSource; re-anchor with accurate DPI scale if needed.
-        if (source is null)
+        // First Show() or cross-monitor move may change DPI; re-anchor with target monitor DPI.
+        var createdSource = PresentationSource.FromVisual(this);
+        if (createdSource?.CompositionTarget is { } target)
         {
-            var createdSource = PresentationSource.FromVisual(this);
-            if (createdSource?.CompositionTarget is { } target)
+            double newX = cursor.X * target.TransformFromDevice.M11;
+            double newY = cursor.Y * target.TransformFromDevice.M22;
+            if (Math.Abs(newX - _lastAnchorX) > 1.0 || Math.Abs(newY - _lastAnchorY) > 1.0)
             {
-                _lastAnchorX = cursor.X * target.TransformFromDevice.M11;
-                _lastAnchorY = cursor.Y * target.TransformFromDevice.M22;
+                _lastAnchorX = newX;
+                _lastAnchorY = newY;
                 RepositionWithinWorkArea();
             }
         }
@@ -179,7 +187,21 @@ public partial class TrayFlyoutWindow : Window
         _isRepositioning = true;
         try
         {
-            Rect work = SystemParameters.WorkArea;
+            var source = PresentationSource.FromVisual(this);
+            double pxToDipX = source?.CompositionTarget?.TransformFromDevice.M11 ?? (1.0 / Math.Max(0.5, VisualTreeHelper.GetDpi(this).DpiScaleX));
+            double pxToDipY = source?.CompositionTarget?.TransformFromDevice.M22 ?? (1.0 / Math.Max(0.5, VisualTreeHelper.GetDpi(this).DpiScaleY));
+
+            Rect work;
+            if (_hasAnchor)
+            {
+                var wa = System.Windows.Forms.Screen.FromPoint(_lastCursorPx).WorkingArea;
+                work = new Rect(wa.Left * pxToDipX, wa.Top * pxToDipY, wa.Width * pxToDipX, wa.Height * pxToDipY);
+            }
+            else
+            {
+                work = SystemParameters.WorkArea;
+            }
+
             MaxHeight = Math.Max(320, work.Height - 24);
             UpdateLayout();
 
@@ -396,11 +418,31 @@ public partial class TrayFlyoutWindow : Window
         sub.Text = subText;
     }
 
+    private void AnimateShellEnter()
+    {
+        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+        FlyoutShellBorder.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(190)) { EasingFunction = ease });
+        FlyoutShellTranslate.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(10.0, 0.0, TimeSpan.FromMilliseconds(210)) { EasingFunction = ease });
+    }
+
+    private static void AnimatePanelIn(UIElement panel, double offsetX)
+    {
+        if (panel.RenderTransform is not TranslateTransform tt)
+        {
+            tt = new TranslateTransform();
+            panel.RenderTransform = tt;
+        }
+        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+        panel.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = ease });
+        tt.BeginAnimation(TranslateTransform.XProperty, new System.Windows.Media.Animation.DoubleAnimation(offsetX, 0.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+    }
+
     internal void ShowMainView()
     {
         MainPanelView.Visibility = Visibility.Visible;
         QuickSettingsPanelView.Visibility = Visibility.Collapsed;
         EqualizerPanelView.Visibility = Visibility.Collapsed;
+        AnimatePanelIn(MainPanelView, -12.0);
         FlyoutScrollViewer.ScrollToHome();
         RepositionWithinWorkArea();
     }
@@ -410,6 +452,7 @@ public partial class TrayFlyoutWindow : Window
         MainPanelView.Visibility = Visibility.Collapsed;
         EqualizerPanelView.Visibility = Visibility.Collapsed;
         QuickSettingsPanelView.Visibility = Visibility.Visible;
+        AnimatePanelIn(QuickSettingsPanelView, 14.0);
         FlyoutScrollViewer.ScrollToHome();
         RepositionWithinWorkArea();
         if (_state.IsConnected && _state.QuickSettings.DualConnectSupported && _state.QuickSettings.DualConnectEnabled)
@@ -423,6 +466,7 @@ public partial class TrayFlyoutWindow : Window
         MainPanelView.Visibility = Visibility.Collapsed;
         QuickSettingsPanelView.Visibility = Visibility.Collapsed;
         EqualizerPanelView.Visibility = Visibility.Visible;
+        AnimatePanelIn(EqualizerPanelView, 14.0);
         FlyoutScrollViewer.ScrollToHome();
         RepositionWithinWorkArea();
     }
@@ -466,7 +510,21 @@ public partial class TrayFlyoutWindow : Window
         }
         int level = (int)Math.Round(e.NewValue);
         BassLevelLabel.Text = $"Level {level}";
-        CommandRequested?.Invoke(new { action = "setBassLevel", level });
+        _pendingBassLevel = level;
+        if (_bassDebounceTimer is null)
+        {
+            _bassDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+            _bassDebounceTimer.Tick += (_, _) =>
+            {
+                _bassDebounceTimer.Stop();
+                if (_state.IsConnected)
+                {
+                    CommandRequested?.Invoke(new { action = "setBassLevel", level = _pendingBassLevel });
+                }
+            };
+        }
+        _bassDebounceTimer.Stop();
+        _bassDebounceTimer.Start();
     }
 
     private void QsInEar_Click(object sender, RoutedEventArgs e) => CommandRequested?.Invoke(new { action = "toggleInEar" });

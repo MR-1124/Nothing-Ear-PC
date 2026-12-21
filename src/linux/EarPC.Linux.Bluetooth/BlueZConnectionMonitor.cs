@@ -48,6 +48,14 @@ public sealed class BlueZConnectionMonitor : IAsyncDisposable
         }
     }
 
+    public void NotifyDeviceAuthorized(string? bluetoothAddress)
+    {
+        if (!string.IsNullOrWhiteSpace(bluetoothAddress))
+        {
+            _tracker.ClearSuppression(bluetoothAddress);
+        }
+    }
+
     public void WakeNow()
     {
         try
@@ -65,13 +73,17 @@ public sealed class BlueZConnectionMonitor : IAsyncDisposable
 
     private async Task RunLoopAsync(CancellationToken ct)
     {
-        try
+        while (!ct.IsCancellationRequested)
         {
-            while (!ct.IsCancellationRequested)
+            try
             {
-                await Task.WhenAny(
-                    Task.Delay(TimeSpan.FromSeconds(3), ct),
-                    _wakeSignal.WaitAsync(ct)).ConfigureAwait(false);
+                using (var iterCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    var delayTask = Task.Delay(TimeSpan.FromSeconds(3), iterCts.Token);
+                    var wakeTask = _wakeSignal.WaitAsync(iterCts.Token);
+                    await Task.WhenAny(delayTask, wakeTask).ConfigureAwait(false);
+                    await iterCts.CancelAsync().ConfigureAwait(false);
+                }
                 ct.ThrowIfCancellationRequested();
 
                 var settings = _getSettings();
@@ -128,10 +140,14 @@ public sealed class BlueZConnectionMonitor : IAsyncDisposable
                     break;
                 }
             }
-        }
-        catch (OperationCanceledException)
-        {
-            // Normal shutdown
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch
+            {
+                // Keep monitor loop alive across transient D-Bus/UI exceptions.
+            }
         }
     }
 

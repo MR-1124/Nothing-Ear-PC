@@ -44,7 +44,27 @@ public static class LinuxDesktopBridgeHelpers
     public static string GetAppVersion()
     {
         var ver = typeof(LinuxDesktopBridgeHelpers).Assembly.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.1.5";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "2.0.0";
+    }
+
+    private static readonly JsonSerializerOptions CamelCaseJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    public static string SerializeRememberedDevices(IReadOnlyList<RememberedBluetoothDevice> rememberedDevices)
+    {
+        var dto = rememberedDevices
+            .OrderByDescending(d => d.LastConnectedUtc)
+            .Select(d => new
+            {
+                bluetoothAddress = d.BluetoothAddress,
+                deviceName = d.DeviceName,
+                sku = d.Sku,
+                modelBase = d.ModelBase,
+                modelJson = d.ModelJson
+            });
+        return JsonSerializer.Serialize(dto, CamelCaseJsonOptions);
     }
 
     public static string BuildStartupBootstrapScript(
@@ -55,7 +75,7 @@ public static class LinuxDesktopBridgeHelpers
         string? appVersion = null)
     {
         var normalizedTheme = NormalizeTheme(initialTheme);
-        var rememberedJson = JsonSerializer.Serialize(rememberedDevices);
+        var rememberedJson = SerializeRememberedDevices(rememberedDevices);
         var themeJson = JsonSerializer.Serialize(normalizedTheme);
         var versionJson = JsonSerializer.Serialize(string.IsNullOrWhiteSpace(appVersion) ? GetAppVersion() : appVersion);
 

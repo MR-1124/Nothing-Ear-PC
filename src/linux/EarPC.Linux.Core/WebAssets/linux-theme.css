@@ -1,27 +1,37 @@
-/* Linux Edition visual layer: Nothing OS monochrome clarity + BlueZ specimen aesthetic.
- * Removes WebKitGTK multi-layer fixed backdrops, blur filters, and offscreen shadows
- * that cause GL texture-tile horizontal line seams on VMware/llvmpipe/compositors. */
+/* Nothing Ear (PC) Linux Edition — Smoked Monochrome Glass (Compositor-Safe)
+ * Matches the Windows Smoked Monochrome Glass language using single-layer surface
+ * luminance gradients, 1px specular top rims, hairline borders, and smooth transitions
+ * — intentionally avoiding backdrop-filter:blur(), position:fixed ::before, and heavy
+ * offscreen shadows so WebKitGTK software compositors never show horizontal tile seams. */
 
 :root {
-    --ear-bg: #0f0f12;
-    --ear-surface: #16161a;
-    --ear-surface-elevated: #1e1e24;
-    --ear-border: #26262f;
-    --ear-border-strong: #363643;
+    --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+
+    --ear-bg: #0b0b0e;
+    --ear-surface: #141418;
+    --ear-surface-glass: linear-gradient(180deg, #1b1b21 0%, #131317 100%);
+    --ear-surface-elevated: #1e1e25;
+    --ear-border: #25252e;
+    --ear-border-top: #383846;
+    --ear-border-strong: #3e3e4c;
     --ear-accent: #d71921;
-    --ear-accent-soft: rgba(215, 25, 33, 0.12);
-    --ear-dot: rgba(255, 255, 255, 0.035);
+    --ear-accent-soft: rgba(215, 25, 33, 0.095);
+    --ear-ambient: rgba(255, 255, 255, 0.04);
+    --ear-dot: rgba(255, 255, 255, 0.036);
 }
 
 html[data-theme="light"] {
-    --ear-bg: #f2f3f6;
+    --ear-bg: #f1f2f5;
     --ear-surface: #ffffff;
-    --ear-surface-elevated: #ececf2;
-    --ear-border: #e1e2ea;
-    --ear-border-strong: #c8cad6;
+    --ear-surface-glass: linear-gradient(180deg, #ffffff 0%, #f7f8fb 100%);
+    --ear-surface-elevated: #eceef3;
+    --ear-border: #e0e2ea;
+    --ear-border-top: #ffffff;
+    --ear-border-strong: #c6c9d6;
     --ear-accent: #d71921;
-    --ear-accent-soft: rgba(215, 25, 33, 0.06);
-    --ear-dot: rgba(24, 24, 27, 0.04);
+    --ear-accent-soft: rgba(215, 25, 33, 0.055);
+    --ear-ambient: rgba(255, 255, 255, 0.72);
+    --ear-dot: rgba(15, 15, 20, 0.042);
 }
 
 /* Remove position:fixed ::before pseudo-layer so WebKitGTK paints a single flat surface cleanly */
@@ -30,7 +40,8 @@ body::before {
     display: none !important;
 }
 
-body > * {
+/* Keep Hub shell flat without affecting positioned overlays on MainControl_* pages */
+body > .hub-shell {
     position: static !important;
     z-index: auto !important;
 }
@@ -39,12 +50,29 @@ html,
 body {
     background-color: var(--ear-bg) !important;
     background-image:
-        radial-gradient(ellipse at 25% 0%, var(--ear-accent-soft), transparent 55%),
+        radial-gradient(ellipse 68% 42% at 50% -6%, var(--ear-ambient), transparent 68%),
+        radial-gradient(ellipse 46% 32% at 18% 0%, var(--ear-accent-soft), transparent 62%),
         radial-gradient(var(--ear-dot) 1px, transparent 1px) !important;
-    background-size: 100% 100%, 20px 20px !important;
+    background-size: 100% 100%, 100% 100%, 22px 22px !important;
 }
 
-/* Disable WebKitGTK backdrop-filter blur and heavy panel shadows */
+/* Disable WebKitGTK backdrop-filter blur and heavy offscreen shadows, keep smoked glass sheen + specular rim */
+.logo-ring::before,
+.device-card::before {
+    display: none !important;
+    animation: none !important;
+}
+
+html.ear-bento-mode .ear-bento-hero,
+html.ear-bento-mode .ear-bento-tile {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+    background: var(--ear-surface-glass) !important;
+    border: 1px solid var(--ear-border) !important;
+    border-top-color: var(--ear-border-top) !important;
+}
+
 .glass-card,
 #container_one .bg-\[\#1B1D1F\],
 #container_two .bg-\[\#1B1D1F\],
@@ -56,28 +84,30 @@ body {
 }
 
 .glass-card {
-    background: #15151a !important;
-    border: 1px solid #26262f !important;
-    border-radius: 18px !important;
-}
-
-html[data-theme="light"] .glass-card {
-    background: #ffffff !important;
-    border: 1px solid #e1e2ea !important;
+    background: var(--ear-surface-glass) !important;
+    border: 1px solid var(--ear-border) !important;
+    border-top-color: var(--ear-border-top) !important;
+    border-radius: 22px !important;
+    transition: border-color 0.24s var(--ease-fluid), background 0.3s var(--ease-fluid) !important;
 }
 
 #container_one .bg-\[\#1B1D1F\],
-#container_two .bg-\[\#1B1D1F\] {
-    background-color: #17171c !important;
-    border: 1px solid #26262f !important;
+#container_two .bg-\[\#1B1D1F\],
+#popup_content,
+#list_container {
+    background: var(--ear-surface-glass) !important;
+    border: 1px solid var(--ear-border) !important;
+    border-top-color: var(--ear-border-top) !important;
 }
 
+html[data-theme="light"] .glass-card,
 html[data-theme="light"] #container_one .bg-\[\#1B1D1F\],
 html[data-theme="light"] #container_two .bg-\[\#1B1D1F\],
 html[data-theme="light"] #popup_content,
 html[data-theme="light"] #list_container {
-    background-color: #ffffff !important;
-    border: 1px solid #e1e2ea !important;
+    background: var(--ear-surface-glass) !important;
+    border: 1px solid var(--ear-border) !important;
+    border-top-color: var(--ear-border-top) !important;
 }
 
 /* Linux edition micro-tag on Connection Hub */
@@ -85,17 +115,18 @@ html[data-theme="light"] #list_container {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-top: 8px;
-    padding: 3px 10px;
+    margin-top: 10px;
+    padding: 4px 11px;
     border-radius: 9999px;
     font-family: "JetBrains Mono", "Ubuntu Mono", Consolas, monospace;
-    font-size: 10px;
+    font-size: 9.5px;
     font-weight: 600;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.09em;
     text-transform: uppercase;
-    background: #1e1e25;
-    border: 1px solid #2d2d37;
-    color: #d4d4d8;
+    background: linear-gradient(180deg, #22222a 0%, #191920 100%);
+    border: 1px solid #2e2e39;
+    border-top-color: #424252;
+    color: #e4e4e7;
 }
 
 .linux-edition-dot {
@@ -107,12 +138,12 @@ html[data-theme="light"] #list_container {
 }
 
 html[data-theme="light"] .linux-edition-pill {
-    background: #f3f3f7;
-    border-color: #dcdce4;
-    color: #3f3f46;
+    background: linear-gradient(180deg, #ffffff 0%, #f1f2f7 100%);
+    border-color: #d8dae5;
+    border-top-color: #ffffff;
+    color: #27272a;
 }
 
-/* Monospace Linux accent details */
 .step-num,
 #device-count,
 .device-tag {
@@ -120,8 +151,8 @@ html[data-theme="light"] .linux-edition-pill {
 }
 
 .connect-panel {
-    padding: 24px 22px !important;
-    gap: 18px !important;
+    padding: 26px 24px !important;
+    gap: 20px !important;
 }
 
 .status-chip {
@@ -134,7 +165,7 @@ html[data-theme="light"] .linux-edition-pill {
 html[data-theme="light"] .brand-title,
 html[data-theme="light"] .catalog-title,
 html[data-theme="light"] .device-name {
-    color: #111114 !important;
+    color: #0f0f12 !important;
 }
 
 html[data-theme="light"] .brand-subtitle,
@@ -145,41 +176,43 @@ html[data-theme="light"] .hub-footer {
 }
 
 html[data-theme="light"] #scan_button-c.is-disabled {
-    background: #e4e4e7 !important;
+    background: #e4e4e9 !important;
     color: #71717a !important;
 }
 
 html[data-theme="light"] .secondary-btn {
-    background: #f4f4f6 !important;
-    border-color: #d8d9e2 !important;
-    color: #18181b !important;
+    background: linear-gradient(180deg, #ffffff 0%, #f2f3f7 100%) !important;
+    border-color: #d7d9e4 !important;
+    border-top-color: #ffffff !important;
+    color: #111114 !important;
 }
 
 html[data-theme="light"] .secondary-btn:hover {
-    background: #e9eaf0 !important;
-    border-color: #c2c4d0 !important;
+    background: #e9ebf2 !important;
+    border-color: #c2c5d3 !important;
 }
 
 html[data-theme="light"] .search-input {
-    background: #f4f4f6 !important;
-    border-color: #d8d9e2 !important;
-    color: #18181b !important;
+    background: #f5f6f9 !important;
+    border-color: #d7d9e4 !important;
+    color: #111114 !important;
 }
 
-/* Hardware Grid + Specimen Cards (flat opaque surfaces, zero layer transforms) */
+/* Hardware Grid + Smoked Specimen Cards (no layer transform to avoid WebKitGTK tile seams) */
 .devices-grid {
     padding: 4px 6px 8px 2px !important;
-    gap: 10px !important;
+    gap: 11px !important;
 }
 
 .device-card {
     position: relative;
-    border-radius: 14px !important;
-    background: #1b1b21 !important;
-    border: 1px solid #272731 !important;
+    border-radius: 16px !important;
+    background: linear-gradient(180deg, #1f1f26 0%, #17171c 100%) !important;
+    border: 1px solid #282833 !important;
+    border-top-color: #3a3a49 !important;
     box-shadow: none !important;
     transform: none !important;
-    transition: border-color 0.16s ease, background-color 0.16s ease !important;
+    transition: border-color 0.2s var(--ease-fluid), background 0.22s var(--ease-fluid) !important;
 }
 
 .device-card::after {
@@ -192,14 +225,15 @@ html[data-theme="light"] .search-input {
     border-radius: 9999px;
     background: #d71921;
     opacity: 0;
-    transition: opacity 0.16s ease;
+    transition: opacity 0.2s var(--ease-fluid);
     pointer-events: none;
 }
 
 .device-card:hover {
     transform: none !important;
-    background: #22222a !important;
-    border-color: rgba(215, 25, 33, 0.58) !important;
+    background: linear-gradient(180deg, #272731 0%, #1d1d24 100%) !important;
+    border-color: rgba(215, 25, 33, 0.56) !important;
+    border-top-color: rgba(255, 255, 255, 0.16) !important;
     box-shadow: none !important;
 }
 
@@ -208,14 +242,16 @@ html[data-theme="light"] .search-input {
 }
 
 html[data-theme="light"] .device-card {
-    background: #f7f7fa !important;
-    border: 1px solid #e4e5ed !important;
+    background: linear-gradient(180deg, #ffffff 0%, #f5f6fa 100%) !important;
+    border: 1px solid #e1e3ec !important;
+    border-top-color: #ffffff !important;
 }
 
 html[data-theme="light"] .device-card:hover {
     transform: none !important;
-    background: #ededf4 !important;
-    border-color: rgba(215, 25, 33, 0.52) !important;
+    background: linear-gradient(180deg, #ffffff 0%, #eceef5 100%) !important;
+    border-color: rgba(215, 25, 33, 0.48) !important;
+    border-top-color: #ffffff !important;
     box-shadow: none !important;
 }
 
@@ -229,4 +265,14 @@ button:focus-visible,
 .search-input:focus-visible {
     outline: 2px solid rgba(215, 25, 33, 0.6) !important;
     outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }

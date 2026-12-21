@@ -16,13 +16,18 @@ internal sealed class LinuxTrayFlyoutWindow
     private const int FlyoutWidth = 368;
     private const int FlyoutApproxHeight = 510;
 
+    private enum ActivePanel { Main, Quick, Eq }
+
     private readonly IntPtr _darkLogoPixbuf;
     private readonly IntPtr _lightLogoPixbuf;
     private readonly List<Delegate> _pinnedDelegates = [];
+    private readonly List<Delegate> _eqDelegates = [];
+    private readonly List<Delegate> _dualDeviceDelegates = [];
     private readonly List<IntPtr> _eqButtons = [];
     private readonly List<IntPtr> _dualDeviceButtons = [];
 
     private FlyoutState _state = FlyoutState.Disconnected;
+    private ActivePanel _activePanel = ActivePanel.Main;
     private bool _isLightTheme;
     private bool _isVisible;
     private DateTime _lastFocusOutUtc = DateTime.MinValue;
@@ -382,6 +387,7 @@ internal sealed class LinuxTrayFlyoutWindow
         _bassToggleBtn = CreateButton("Off", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "toggleBassEnhance" }));
         var minusBtn = CreateButton("-", "ear-flyout-mini-btn", () =>
         {
+            if (!_state.Bass.Enabled) return;
             var min = Math.Min(_state.Bass.MinLevel, _state.Bass.MaxLevel);
             var next = Math.Max(min, _state.Bass.Level - 1);
             CommandRequested?.Invoke(new { action = "setBassLevel", level = next });
@@ -390,6 +396,7 @@ internal sealed class LinuxTrayFlyoutWindow
         AddCssClass(_bassLevelLabel, "ear-flyout-subtitle");
         var plusBtn = CreateButton("+", "ear-flyout-mini-btn", () =>
         {
+            if (!_state.Bass.Enabled) return;
             var max = Math.Max(_state.Bass.MinLevel, _state.Bass.MaxLevel);
             var next = Math.Min(max, _state.Bass.Level + 1);
             CommandRequested?.Invoke(new { action = "setBassLevel", level = next });
@@ -441,6 +448,7 @@ internal sealed class LinuxTrayFlyoutWindow
 
     private void ShowMainPanel()
     {
+        _activePanel = ActivePanel.Main;
         if (_state.IsConnected)
         {
             LinuxGtkInterop.gtk_widget_hide(_disconnectedCard);
@@ -458,6 +466,7 @@ internal sealed class LinuxTrayFlyoutWindow
 
     private void ShowQuickPanel()
     {
+        _activePanel = ActivePanel.Quick;
         LinuxGtkInterop.gtk_widget_hide(_disconnectedCard);
         LinuxGtkInterop.gtk_widget_hide(_mainPanel);
         LinuxGtkInterop.gtk_widget_hide(_eqPanel);
@@ -470,6 +479,7 @@ internal sealed class LinuxTrayFlyoutWindow
 
     private void ShowEqPanel()
     {
+        _activePanel = ActivePanel.Eq;
         LinuxGtkInterop.gtk_widget_hide(_disconnectedCard);
         LinuxGtkInterop.gtk_widget_hide(_mainPanel);
         LinuxGtkInterop.gtk_widget_hide(_quickPanel);
@@ -508,6 +518,7 @@ internal sealed class LinuxTrayFlyoutWindow
         if (state.Anc.Supported)
         {
             LinuxGtkInterop.gtk_widget_show(_ancCard);
+            if (state.Anc.HasTransparency) LinuxGtkInterop.gtk_widget_show(_ancTransBtn); else LinuxGtkInterop.gtk_widget_hide(_ancTransBtn);
             SetActiveClass(_ancOnBtn, state.Anc.Mode == "on");
             SetActiveClass(_ancTransBtn, state.Anc.Mode == "transparency");
             SetActiveClass(_ancOffBtn, state.Anc.Mode == "off");
@@ -515,6 +526,8 @@ internal sealed class LinuxTrayFlyoutWindow
             if (state.Anc.Mode == "on" && state.Anc.HasStrength)
             {
                 LinuxGtkInterop.gtk_widget_show(_intensityRow);
+                if (state.Anc.HasMid) LinuxGtkInterop.gtk_widget_show(_intMidBtn); else LinuxGtkInterop.gtk_widget_hide(_intMidBtn);
+                if (state.Anc.HasAdaptive) LinuxGtkInterop.gtk_widget_show(_intAutoBtn); else LinuxGtkInterop.gtk_widget_hide(_intAutoBtn);
                 SetActiveClass(_intLowBtn, state.Anc.Strength == "low");
                 SetActiveClass(_intMidBtn, state.Anc.Strength == "mid");
                 SetActiveClass(_intHighBtn, state.Anc.Strength == "high");
@@ -569,11 +582,39 @@ internal sealed class LinuxTrayFlyoutWindow
         SetActiveClass(_findBudsBtn, state.QuickSettings.IsRinging);
         if (state.QuickSettings.FindBudsSupported) LinuxGtkInterop.gtk_widget_show(_findBudsBtn); else LinuxGtkInterop.gtk_widget_hide(_findBudsBtn);
 
-        RebuildDualDevices(state.QuickSettings.DualConnectDevices);
+        if (state.QuickSettings.DualConnectSupported && state.QuickSettings.DualConnectEnabled)
+        {
+            LinuxGtkInterop.gtk_widget_show(_dualListBox);
+            RebuildDualDevices(state.QuickSettings.DualConnectDevices);
+        }
+        else
+        {
+            LinuxGtkInterop.gtk_widget_hide(_dualListBox);
+            RebuildDualDevices([]);
+        }
         RebuildEqModes(state.Equalizer);
 
-        LinuxGtkInterop.gtk_widget_hide(_disconnectedCard);
-        LinuxGtkInterop.gtk_widget_show(_mainPanel);
+        switch (_activePanel)
+        {
+            case ActivePanel.Quick:
+                LinuxGtkInterop.gtk_widget_hide(_disconnectedCard);
+                LinuxGtkInterop.gtk_widget_hide(_mainPanel);
+                LinuxGtkInterop.gtk_widget_hide(_eqPanel);
+                LinuxGtkInterop.gtk_widget_show(_quickPanel);
+                break;
+            case ActivePanel.Eq:
+                LinuxGtkInterop.gtk_widget_hide(_disconnectedCard);
+                LinuxGtkInterop.gtk_widget_hide(_mainPanel);
+                LinuxGtkInterop.gtk_widget_hide(_quickPanel);
+                LinuxGtkInterop.gtk_widget_show(_eqPanel);
+                break;
+            default:
+                LinuxGtkInterop.gtk_widget_hide(_disconnectedCard);
+                LinuxGtkInterop.gtk_widget_hide(_quickPanel);
+                LinuxGtkInterop.gtk_widget_hide(_eqPanel);
+                LinuxGtkInterop.gtk_widget_show(_mainPanel);
+                break;
+        }
     }
 
     private static void UpdateBatteryCol(IntPtr pctLabel, IntPtr bar, int? pct)
@@ -598,16 +639,23 @@ internal sealed class LinuxTrayFlyoutWindow
             LinuxGtkInterop.gtk_container_remove(_dualListBox, btn);
         }
         _dualDeviceButtons.Clear();
+        _dualDeviceDelegates.Clear();
 
+        var connectedCount = devices.Count(d => d.IsConnected);
         foreach (var dev in devices)
         {
             var mac = dev.Mac;
             var connected = dev.IsConnected;
-            var label = $"{dev.Name} · {(connected ? "Connected" : "Paired")}";
+            var atCap = !connected && connectedCount >= 2;
+            var label = atCap ? $"{dev.Name} · Limit (2/2)" : $"{dev.Name} · {(connected ? "Connected" : "Paired")}";
             var btn = CreateButton(label, connected ? "ear-flyout-seg ear-seg-active" : "ear-flyout-seg", () =>
             {
                 CommandRequested?.Invoke(new { action = "toggleDualDevice", mac, connect = !connected });
-            });
+            }, _dualDeviceDelegates);
+            if (atCap)
+            {
+                LinuxGtkInterop.gtk_widget_set_sensitive(btn, false);
+            }
             LinuxGtkInterop.gtk_box_pack_start(_dualListBox, btn, false, false, 0);
             LinuxGtkInterop.gtk_widget_show(btn);
             _dualDeviceButtons.Add(btn);
@@ -621,6 +669,7 @@ internal sealed class LinuxTrayFlyoutWindow
             LinuxGtkInterop.gtk_container_remove(_eqButtonsBox, btn);
         }
         _eqButtons.Clear();
+        _eqDelegates.Clear();
 
         foreach (var mode in eq.Modes)
         {
@@ -629,7 +678,7 @@ internal sealed class LinuxTrayFlyoutWindow
             var btn = CreateButton(mode.Name, active ? "ear-flyout-seg ear-seg-active" : "ear-flyout-seg", () =>
             {
                 CommandRequested?.Invoke(new { action = "selectEqMode", index });
-            });
+            }, _eqDelegates);
             LinuxGtkInterop.gtk_box_pack_start(_eqButtonsBox, btn, false, false, 0);
             LinuxGtkInterop.gtk_widget_show(btn);
             _eqButtons.Add(btn);
@@ -668,7 +717,8 @@ internal sealed class LinuxTrayFlyoutWindow
         }
 
         LinuxGtkInterop.gdk_monitor_get_workarea(monitor, out var workArea);
-        if (cursorX <= 0 && cursorY <= 0)
+        var isWayland = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"));
+        if (isWayland && cursorX == 0 && cursorY == 0)
         {
             // On Wayland compositors pointer coordinates are often hidden from clients; anchor cleanly top-right.
             cursorX = workArea.X + workArea.Width - 24;
@@ -688,7 +738,7 @@ internal sealed class LinuxTrayFlyoutWindow
         LinuxGtkInterop.gtk_window_move(_window, (int)Math.Round(left), (int)Math.Round(top));
     }
 
-    private IntPtr CreateButton(string text, string cssClasses, Action onClick)
+    private IntPtr CreateButton(string text, string cssClasses, Action onClick, List<Delegate>? delegateOwner = null)
     {
         var btn = LinuxGtkInterop.gtk_button_new_with_label(text);
         LinuxGtkInterop.gtk_widget_set_valign(btn, LinuxGtkInterop.GtkAlignCenter);
@@ -697,7 +747,15 @@ internal sealed class LinuxTrayFlyoutWindow
             AddCssClass(btn, cls);
         }
 
-        var cb = PinDelegate<LinuxGtkInterop.ButtonClickedCallback>((_, _) => onClick());
+        LinuxGtkInterop.ButtonClickedCallback cb = (_, _) => onClick();
+        if (delegateOwner is not null)
+        {
+            delegateOwner.Add(cb);
+        }
+        else
+        {
+            _pinnedDelegates.Add(cb);
+        }
         LinuxGtkInterop.g_signal_connect_data(btn, "clicked", Marshal.GetFunctionPointerForDelegate(cb), IntPtr.Zero, IntPtr.Zero, 0);
         return btn;
     }

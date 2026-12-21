@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
+using EarPC.Bluetooth;
 
 namespace EarPC.Linux.Core;
 
@@ -26,6 +27,7 @@ public sealed class LinuxSingleInstanceManager : IDisposable
     public bool IsPrimary { get; }
 
     public event Action? ActivationRequested;
+    public Func<IpcRequest, Task<IpcResponse>>? CommandHandler { get; set; }
 
     private LinuxSingleInstanceManager(
         bool isPrimary,
@@ -249,6 +251,21 @@ public sealed class LinuxSingleInstanceManager : IDisposable
         try
         {
             using var proc = Process.GetProcessById(holderPid);
+            if (OperatingSystem.IsLinux())
+            {
+                try
+                {
+                    using var term = Process.Start(new ProcessStartInfo("kill", ["-TERM", holderPid.ToString()]) { UseShellExecute = false });
+                    term?.WaitForExit(500);
+                }
+                catch { }
+
+                if (proc.WaitForExit(800))
+                {
+                    return;
+                }
+            }
+
             proc.Kill(entireProcessTree: false);
             proc.WaitForExit(1200);
         }
@@ -272,32 +289,60 @@ public sealed class LinuxSingleInstanceManager : IDisposable
 
     public async Task<bool> TryNotifyPrimaryAsync(CancellationToken cancellationToken = default)
     {
+        var resp = await TrySendRequestAsync(new IpcRequest { Command = IpcCommandProtocol.CmdActivate }, cancellationToken).ConfigureAwait(false);
+        return resp is { Ok: true };
+    }
+
+    public async Task<IpcResponse?> TrySendRequestAsync(IpcRequest request, CancellationToken cancellationToken = default)
+    {
         if (IsPrimary || !File.Exists(_socketPath))
         {
-            return false;
+            return null;
         }
 
         try
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(1500);
+            timeoutCts.CancelAfter(2000);
 
             using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
             await client.ConnectAsync(new UnixDomainSocketEndPoint(_socketPath), timeoutCts.Token).ConfigureAwait(false);
 
-            var payload = Encoding.UTF8.GetBytes(ActivateCommand + "\n");
+            var payload = Encoding.UTF8.GetBytes(IpcCommandProtocol.SerializeRequest(request) + "\n");
             await client.SendAsync(payload, SocketFlags.None, timeoutCts.Token).ConfigureAwait(false);
-            return true;
+
+            var buf = new byte[16 * 1024];
+            var sb = new StringBuilder();
+            while (true)
+            {
+                var read = await client.ReceiveAsync(buf, SocketFlags.None, timeoutCts.Token).ConfigureAwait(false);
+                if (read <= 0)
+                {
+                    break;
+                }
+                sb.Append(Encoding.UTF8.GetString(buf, 0, read));
+                var text = sb.ToString();
+                var nl = text.IndexOf('\n');
+                if (nl >= 0)
+                {
+                    var line = text[..nl];
+                    return IpcCommandProtocol.TryParseResponse(line, out var parsed) ? parsed : IpcResponse.Success();
+                }
+            }
+
+            return sb.Length > 0 && IpcCommandProtocol.TryParseResponse(sb.ToString(), out var finalResp)
+                ? finalResp
+                : IpcResponse.Success();
         }
         catch
         {
-            return false;
+            return null;
         }
     }
 
     private async Task ListenLoopAsync(Socket serverSocket, CancellationToken ct)
     {
-        var buffer = new byte[128];
+        var buffer = new byte[4096];
         while (!ct.IsCancellationRequested)
         {
             try
@@ -306,10 +351,37 @@ public sealed class LinuxSingleInstanceManager : IDisposable
                 var read = await client.ReceiveAsync(buffer, SocketFlags.None, ct).ConfigureAwait(false);
                 if (read > 0)
                 {
-                    var command = Encoding.UTF8.GetString(buffer, 0, read).Trim();
-                    if (string.Equals(command, ActivateCommand, StringComparison.OrdinalIgnoreCase))
+                    var commandLine = Encoding.UTF8.GetString(buffer, 0, read).Trim();
+                    IpcResponse response;
+                    if (IpcCommandProtocol.TryParseRequest(commandLine, out var request) && request is not null)
                     {
-                        ActivationRequested?.Invoke();
+                        if (CommandHandler is not null)
+                        {
+                            response = await CommandHandler(request).ConfigureAwait(false);
+                        }
+                        else if (string.Equals(request.Command, ActivateCommand, StringComparison.OrdinalIgnoreCase))
+                        {
+                            ActivationRequested?.Invoke();
+                            response = IpcResponse.Success();
+                        }
+                        else
+                        {
+                            response = IpcResponse.Fail($"Command '{request.Command}' is not supported.");
+                        }
+                    }
+                    else
+                    {
+                        response = IpcResponse.Fail("Invalid IPC command.");
+                    }
+
+                    try
+                    {
+                        var respBytes = Encoding.UTF8.GetBytes(IpcCommandProtocol.SerializeResponse(response) + "\n");
+                        await client.SendAsync(respBytes, SocketFlags.None, ct).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        // Legacy fire-and-forget client may close early.
                     }
                 }
             }
@@ -341,7 +413,8 @@ public sealed class LinuxSingleInstanceManager : IDisposable
             return xdgRuntime;
         }
 
-        return Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var tmpRoot = Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return Path.Combine(tmpRoot, $"NothingEarPC-{Environment.UserName}");
     }
 
     public void Dispose()

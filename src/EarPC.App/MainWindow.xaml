@@ -16,7 +16,7 @@
         ResizeMode="CanResize">
 
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="42"
+        <shell:WindowChrome CaptionHeight="44"
                             CornerRadius="0"
                             GlassFrameThickness="0"
                             ResizeBorderThickness="6"
@@ -29,7 +29,7 @@
             Background="{DynamicResource ThemeWindowBgBrush}">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="42" />
+                <RowDefinition Height="44" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -95,7 +95,7 @@
                                 Margin="6,0,0,0"
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="VersionBadgeText"
-                                       Text="v1.1.5"
+                                       Text="v2.0.0"
                                        FontFamily="Consolas"
                                        FontSize="10"
                                        FontWeight="SemiBold"
@@ -216,7 +216,7 @@
             <!-- WebView2 Host + Boot Overlay -->
             <Grid Grid.Row="1" Background="{DynamicResource ThemeWindowBgBrush}">
                 <wv2:WebView2 x:Name="WebView"
-                              DefaultBackgroundColor="#111112" />
+                              DefaultBackgroundColor="#09090B" />
 
                 <Border x:Name="LoadingOverlay"
                         Background="{DynamicResource ThemeWindowBgBrush}"

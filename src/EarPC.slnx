@@ -1,5 +1,6 @@
 <Solution>
   <Project Path="EarPC.App/EarPC.App.csproj" />
   <Project Path="EarPC.Bluetooth/EarPC.Bluetooth.csproj" />
+  <Project Path="EarPC.Core/EarPC.Core.csproj" />
   <Project Path="EarPC.Tests/EarPC.Tests.csproj" />
 </Solution>

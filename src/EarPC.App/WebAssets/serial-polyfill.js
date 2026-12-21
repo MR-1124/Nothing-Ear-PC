@@ -2,6 +2,13 @@
     if (!window.chrome || !window.chrome.webview) {
         return;
     }
+    if (window.__earSerialPolyfillInstalled) {
+        return;
+    }
+    window.__earSerialPolyfillInstalled = true;
+
+    const REQUEST_TIMEOUT_MS = 30000;
+    const MAX_RX_QUEUE_CHUNKS = 512;
 
     let nextReqId = 1;
     const pendingRequests = new Map();
@@ -30,7 +37,13 @@
     function callHost(type, payload = {}) {
         const reqId = `sr_${nextReqId++}`;
         return new Promise((resolve, reject) => {
-            pendingRequests.set(reqId, { resolve, reject });
+            const timer = setTimeout(() => {
+                if (pendingRequests.has(reqId)) {
+                    pendingRequests.delete(reqId);
+                    reject(new DOMException(`Serial request '${type}' timed out.`, "TimeoutError"));
+                }
+            }, REQUEST_TIMEOUT_MS);
+            pendingRequests.set(reqId, { resolve, reject, timer });
             window.chrome.webview.postMessage({ type, reqId, ...payload });
         });
     }
@@ -133,7 +146,13 @@
                             });
                         },
                         async cancel() {
+                            const wasOpen = self.opened;
                             self._endStream(null);
+                            if (wasOpen) {
+                                try {
+                                    await callHost("serial:close", { portId: self._portId });
+                                } catch (_) { }
+                            }
                         },
                         releaseLock() {
                             self._readerLocked = false;
@@ -187,6 +206,9 @@
                 const waiter = this._rxWaiters.shift();
                 waiter.resolve({ value: chunk, done: false });
             } else {
+                if (this._rxQueue.length >= MAX_RX_QUEUE_CHUNKS) {
+                    this._rxQueue.shift();
+                }
                 this._rxQueue.push(chunk);
             }
         }
@@ -231,6 +253,7 @@
                 return;
             }
             pendingRequests.delete(msg.reqId);
+            clearTimeout(pending.timer);
             if (msg.ok) {
                 pending.resolve(msg.data);
             } else {

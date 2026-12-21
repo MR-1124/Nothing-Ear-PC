@@ -110,7 +110,7 @@ internal static class AppThemeService
     public static string GetAppVersion()
     {
         Version? ver = typeof(AppThemeService).Assembly.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.1.5";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "2.0.0";
     }
 
     public static void AnimateBrush(SolidColorBrush brush, Color targetColor, bool animate)
@@ -198,23 +198,23 @@ internal static class AppThemeService
 
         var map = new Dictionary<string, (Color Dark, Color Light)>
         {
-            ["ThemeWindowBgBrush"] = (Color.FromRgb(0x11, 0x11, 0x12), Color.FromRgb(0xF4, 0xF4, 0xF6)),
-            ["ThemeChromeBgBrush"] = (Color.FromRgb(0x14, 0x14, 0x16), Color.FromRgb(0xFF, 0xFF, 0xFF)),
-            ["ThemeCardBgBrush"] = (Color.FromRgb(0x1A, 0x1A, 0x1E), Color.FromRgb(0xFF, 0xFF, 0xFF)),
-            ["ThemeElevatedBgBrush"] = (Color.FromRgb(0x20, 0x20, 0x25), Color.FromRgb(0xEC, 0xEC, 0xEF)),
-            ["ThemeBorderBrush"] = (Color.FromRgb(0x27, 0x27, 0x2C), Color.FromRgb(0xDC, 0xDC, 0xE2)),
-            ["ThemeStrongBorderBrush"] = (Color.FromRgb(0x3F, 0x3F, 0x46), Color.FromRgb(0xC4, 0xC4, 0xCC)),
-            ["ThemePillBgBrush"] = (Color.FromRgb(0x1E, 0x1E, 0x22), Color.FromRgb(0xEC, 0xEC, 0xEF)),
-            ["ThemeHoverBgBrush"] = (Color.FromRgb(0x25, 0x25, 0x29), Color.FromRgb(0xE4, 0xE4, 0xE8)),
-            ["ThemePressedBgBrush"] = (Color.FromRgb(0x32, 0x32, 0x38), Color.FromRgb(0xD4, 0xD4, 0xDC)),
-            ["ThemeTextPrimaryBrush"] = (Color.FromRgb(0xF4, 0xF4, 0xF5), Color.FromRgb(0x18, 0x18, 0x1B)),
+            ["ThemeWindowBgBrush"] = (Color.FromRgb(0x09, 0x09, 0x0B), Color.FromRgb(0xF1, 0xF2, 0xF5)),
+            ["ThemeChromeBgBrush"] = (Color.FromRgb(0x10, 0x10, 0x14), Color.FromRgb(0xFC, 0xFC, 0xFE)),
+            ["ThemeCardBgBrush"] = (Color.FromRgb(0x17, 0x17, 0x1C), Color.FromRgb(0xFF, 0xFF, 0xFF)),
+            ["ThemeElevatedBgBrush"] = (Color.FromRgb(0x1F, 0x1F, 0x26), Color.FromRgb(0xEC, 0xED, 0xF2)),
+            ["ThemeBorderBrush"] = (Color.FromRgb(0x26, 0x26, 0x2E), Color.FromRgb(0xDD, 0xDF, 0xE7)),
+            ["ThemeStrongBorderBrush"] = (Color.FromRgb(0x3E, 0x3E, 0x4B), Color.FromRgb(0xC2, 0xC5, 0xD0)),
+            ["ThemePillBgBrush"] = (Color.FromRgb(0x1A, 0x1A, 0x20), Color.FromRgb(0xED, 0xEE, 0xF3)),
+            ["ThemeHoverBgBrush"] = (Color.FromRgb(0x24, 0x24, 0x2C), Color.FromRgb(0xE3, 0xE5, 0xEC)),
+            ["ThemePressedBgBrush"] = (Color.FromRgb(0x30, 0x30, 0x39), Color.FromRgb(0xD4, 0xD6, 0xE0)),
+            ["ThemeTextPrimaryBrush"] = (Color.FromRgb(0xF4, 0xF4, 0xF5), Color.FromRgb(0x11, 0x11, 0x14)),
             ["ThemeTextSecondaryBrush"] = (Color.FromRgb(0xD4, 0xD4, 0xD8), Color.FromRgb(0x3F, 0x3F, 0x46)),
             ["ThemeTextMutedBrush"] = (Color.FromRgb(0xA1, 0xA1, 0xAA), Color.FromRgb(0x52, 0x52, 0x5B)),
-            ["ThemeAccentBtnBgBrush"] = (Color.FromRgb(0xFF, 0xFF, 0xFF), Color.FromRgb(0x18, 0x18, 0x1B)),
+            ["ThemeAccentBtnBgBrush"] = (Color.FromRgb(0xF4, 0xF4, 0xF5), Color.FromRgb(0x11, 0x11, 0x14)),
             ["ThemeAccentBtnFgBrush"] = (Color.FromRgb(0x09, 0x09, 0x0B), Color.FromRgb(0xFF, 0xFF, 0xFF)),
             ["ThemeBatteryFgBrush"] = (Color.FromRgb(0x4A, 0xDE, 0x80), Color.FromRgb(0x15, 0x80, 0x3D)),
-            ["ThemeInputBgBrush"] = (Color.FromRgb(0x11, 0x11, 0x13), Color.FromRgb(0xF8, 0xF8, 0xFA)),
-            ["ThemeSelectedItemBgBrush"] = (Color.FromRgb(0x29, 0x1A, 0x1C), Color.FromRgb(0xFE, 0xE2, 0xE2))
+            ["ThemeInputBgBrush"] = (Color.FromRgb(0x0E, 0x0E, 0x12), Color.FromRgb(0xF6, 0xF7, 0xFA)),
+            ["ThemeSelectedItemBgBrush"] = (Color.FromRgb(0x26, 0x17, 0x19), Color.FromRgb(0xFE, 0xE2, 0xE2))
         };
 
         AnimateResourceBrushes(resources, map, isLight, animate);

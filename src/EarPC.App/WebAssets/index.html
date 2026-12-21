@@ -18,73 +18,97 @@
     <script src="./js/control.js"></script>
     <style>
         :root {
-            --hub-card-bg: rgba(24, 24, 27, 0.88);
-            --hub-card-border: rgba(255, 255, 255, 0.08);
-            --hub-card-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-            --hub-title: #ffffff;
+            --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+            --hub-card-bg: linear-gradient(180deg, rgba(28, 28, 34, 0.72) 0%, rgba(15, 15, 19, 0.62) 100%);
+            --hub-card-border: rgba(255, 255, 255, 0.085);
+            --hub-card-top: rgba(255, 255, 255, 0.17);
+            --hub-card-shadow: 0 28px 64px rgba(0, 0, 0, 0.54), 0 4px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+            --hub-title: #f8f8fa;
             --hub-text: #f4f4f5;
             --hub-text-sub: #a1a1aa;
-            --hub-text-muted: #71717a;
-            --hub-chip-bg: rgba(255, 255, 255, 0.04);
-            --hub-chip-border: rgba(255, 255, 255, 0.09);
+            --hub-text-muted: #787882;
+            --hub-chip-bg: rgba(255, 255, 255, 0.045);
+            --hub-chip-border: rgba(255, 255, 255, 0.1);
             --hub-chip-fg: #d4d4d8;
-            --hub-cta-bg: #ffffff;
+            --hub-cta-bg: #f4f4f5;
             --hub-cta-fg: #09090b;
-            --hub-sec-bg: rgba(255, 255, 255, 0.04);
-            --hub-sec-hover: rgba(255, 255, 255, 0.09);
-            --hub-sec-border: rgba(255, 255, 255, 0.1);
-            --hub-sec-fg: #e4e4e7;
-            --hub-step-bg: rgba(255, 255, 255, 0.07);
-            --hub-step-fg: #ffffff;
-            --hub-input-bg: rgba(9, 9, 11, 0.7);
-            --hub-dev-bg: rgba(255, 255, 255, 0.03);
-            --hub-dev-hover: rgba(255, 255, 255, 0.06);
-            --hub-dev-border: rgba(255, 255, 255, 0.06);
-            --hub-dev-hover-border: rgba(255, 255, 255, 0.16);
-            --hub-ring-border: rgba(255, 255, 255, 0.2);
-            --hub-ring-glow: radial-gradient(circle, rgba(255, 255, 255, 0.04), transparent 70%);
+            --hub-sec-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.065) 0%, rgba(255, 255, 255, 0.03) 100%);
+            --hub-sec-hover: rgba(255, 255, 255, 0.11);
+            --hub-sec-border: rgba(255, 255, 255, 0.11);
+            --hub-sec-fg: #ededf0;
+            --hub-step-bg: rgba(255, 255, 255, 0.08);
+            --hub-step-fg: #f4f4f5;
+            --hub-input-bg: rgba(9, 9, 12, 0.62);
+            --hub-dev-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.016) 100%);
+            --hub-dev-hover: linear-gradient(180deg, rgba(255, 255, 255, 0.082) 0%, rgba(255, 255, 255, 0.032) 100%);
+            --hub-dev-border: rgba(255, 255, 255, 0.07);
+            --hub-dev-top: rgba(255, 255, 255, 0.13);
+            --hub-dev-hover-border: rgba(215, 25, 33, 0.5);
+            --hub-ring-border: rgba(255, 255, 255, 0.18);
+            --hub-ring-glow: radial-gradient(circle, rgba(255, 255, 255, 0.07), rgba(215, 25, 33, 0.035) 55%, transparent 72%);
             --hub-banner-fg: #fca5a5;
+            --hub-pill-track: rgba(255, 255, 255, 0.04);
         }
 
         html[data-theme="light"] {
-            --hub-card-bg: rgba(255, 255, 255, 0.92);
-            --hub-card-border: rgba(24, 24, 27, 0.09);
-            --hub-card-shadow: 0 18px 42px rgba(15, 23, 42, 0.08);
-            --hub-title: #18181b;
-            --hub-text: #18181b;
+            --hub-card-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(246, 247, 251, 0.8) 100%);
+            --hub-card-border: rgba(15, 15, 20, 0.08);
+            --hub-card-top: rgba(255, 255, 255, 0.98);
+            --hub-card-shadow: 0 24px 56px rgba(15, 23, 42, 0.08), 0 4px 12px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+            --hub-title: #0f0f12;
+            --hub-text: #111114;
             --hub-text-sub: #52525b;
-            --hub-text-muted: #52525b;
-            --hub-chip-bg: rgba(24, 24, 27, 0.04);
-            --hub-chip-border: rgba(24, 24, 27, 0.1);
+            --hub-text-muted: #63636e;
+            --hub-chip-bg: rgba(15, 15, 20, 0.04);
+            --hub-chip-border: rgba(15, 15, 20, 0.09);
             --hub-chip-fg: #27272a;
-            --hub-cta-bg: #18181b;
+            --hub-cta-bg: #111114;
             --hub-cta-fg: #ffffff;
-            --hub-sec-bg: rgba(24, 24, 27, 0.04);
-            --hub-sec-hover: rgba(24, 24, 27, 0.09);
-            --hub-sec-border: rgba(24, 24, 27, 0.12);
-            --hub-sec-fg: #27272a;
-            --hub-step-bg: rgba(24, 24, 27, 0.08);
-            --hub-step-fg: #18181b;
-            --hub-input-bg: #f4f4f5;
-            --hub-dev-bg: rgba(24, 24, 27, 0.03);
-            --hub-dev-hover: rgba(24, 24, 27, 0.06);
-            --hub-dev-border: rgba(24, 24, 27, 0.08);
-            --hub-dev-hover-border: rgba(24, 24, 27, 0.2);
-            --hub-ring-border: rgba(24, 24, 27, 0.18);
-            --hub-ring-glow: radial-gradient(circle, rgba(24, 24, 27, 0.04), transparent 70%);
+            --hub-sec-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(242, 243, 247, 0.85) 100%);
+            --hub-sec-hover: rgba(15, 15, 20, 0.08);
+            --hub-sec-border: rgba(15, 15, 20, 0.11);
+            --hub-sec-fg: #18181b;
+            --hub-step-bg: rgba(15, 15, 20, 0.07);
+            --hub-step-fg: #111114;
+            --hub-input-bg: rgba(244, 245, 248, 0.88);
+            --hub-dev-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(245, 246, 250, 0.78) 100%);
+            --hub-dev-hover: linear-gradient(180deg, #ffffff 0%, rgba(238, 240, 246, 0.95) 100%);
+            --hub-dev-border: rgba(15, 15, 20, 0.075);
+            --hub-dev-top: rgba(255, 255, 255, 1);
+            --hub-dev-hover-border: rgba(215, 25, 33, 0.45);
+            --hub-ring-border: rgba(15, 15, 20, 0.16);
+            --hub-ring-glow: radial-gradient(circle, rgba(15, 15, 20, 0.045), transparent 72%);
             --hub-banner-fg: #991b1b;
+            --hub-pill-track: rgba(15, 15, 20, 0.045);
+        }
+
+        @keyframes earRiseIn {
+            from {
+                opacity: 0;
+                transform: translateY(14px) scale(0.99);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        @keyframes earRingBreath {
+            0%, 100% { transform: scale(1); opacity: 0.72; }
+            50% { transform: scale(1.055); opacity: 1; }
         }
 
         .hub-shell {
+            min-height: 100vh;
             height: 100vh;
             width: 100%;
             box-sizing: border-box;
             display: flex;
             flex-direction: column;
-            padding: 24px 28px 18px;
-            max-width: 1360px;
+            padding: 18px 26px 14px;
+            max-width: 1480px;
             margin: 0 auto;
-            gap: 18px;
+            gap: 14px;
             font-family: NothingNormal2, "Segoe UI", sans-serif;
         }
 
@@ -93,12 +117,13 @@
             align-items: center;
             gap: 12px;
             align-self: center;
-            background: rgba(215, 25, 33, 0.14);
-            border: 1px solid rgba(215, 25, 33, 0.45);
+            background: rgba(215, 25, 33, 0.13);
+            border: 1px solid rgba(215, 25, 33, 0.4);
             color: var(--hub-banner-fg);
-            padding: 8px 16px;
+            padding: 6px 15px;
             border-radius: 9999px;
-            font-size: 12.5px;
+            font-size: 12px;
+            animation: earRiseIn 0.45s var(--ease-fluid) both;
         }
 
         #announcement-date {
@@ -108,125 +133,140 @@
             background: #d71921;
             padding: 2px 8px;
             border-radius: 9999px;
-            font-size: 11px;
+            font-size: 10.5px;
+            letter-spacing: 0.03em;
         }
 
+        /* New Command Center vertical layout replacing old 50/50 split */
         .hub-grid {
             flex: 1;
-            display: grid;
-            grid-template-columns: 360px 1fr;
-            gap: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
             min-height: 0;
-        }
-
-        @media (max-width: 860px) {
-            .hub-shell {
-                height: auto;
-                min-height: 100vh;
-            }
-
-            .hub-grid {
-                grid-template-columns: 1fr;
-            }
         }
 
         .glass-card {
             background: var(--hub-card-bg);
             border: 1px solid var(--hub-card-border);
-            border-radius: 20px;
-            backdrop-filter: blur(16px);
+            border-top-color: var(--hub-card-top);
+            border-radius: 24px;
+            backdrop-filter: blur(22px) saturate(150%);
+            -webkit-backdrop-filter: blur(22px) saturate(150%);
             box-shadow: var(--hub-card-shadow);
-            transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+            transition: background 0.32s var(--ease-fluid), border-color 0.28s var(--ease-fluid), box-shadow 0.32s var(--ease-fluid);
+            animation: earRiseIn 0.52s var(--ease-fluid) both;
         }
 
+        .catalog-panel {
+            animation-delay: 80ms;
+        }
+
+        /* Full-width Horizontal Hero Command Bar */
         .connect-panel {
-            padding: 28px 24px;
+            padding: 20px 26px 16px;
             display: flex;
             flex-direction: column;
+            gap: 14px;
+            flex-shrink: 0;
+        }
+
+        .hero-row {
+            display: flex;
+            align-items: center;
             justify-content: space-between;
-            gap: 22px;
+            gap: 24px;
+            flex-wrap: wrap;
         }
 
         .brand-lockup {
             display: flex;
-            flex-direction: column;
             align-items: center;
-            text-align: center;
+            gap: 18px;
+            text-align: left;
+        }
+
+        .brand-meta {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 4px;
+        }
+
+        .brand-title-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
         }
 
         .logo-ring {
-            width: 108px;
-            height: 108px;
+            width: 72px;
+            height: 72px;
+            flex-shrink: 0;
             border-radius: 9999px;
             border: 1px dashed var(--hub-ring-border);
             display: flex;
             align-items: center;
             justify-content: center;
-            margin-bottom: 16px;
             position: relative;
             background: var(--hub-ring-glow);
-            transition: border-color 0.25s ease, background 0.25s ease;
+            transition: border-color 0.3s var(--ease-fluid), background 0.3s var(--ease-fluid);
+        }
+
+        .logo-ring::before {
+            content: "";
+            position: absolute;
+            inset: -6px;
+            border-radius: 9999px;
+            border: 1px solid var(--hub-card-border);
+            opacity: 0.72;
+            pointer-events: none;
+            animation: earRingBreath 4.6s ease-in-out infinite;
         }
 
         .logo-ring img {
             position: absolute;
-            width: 76px;
-            height: 76px;
+            width: 48px;
+            height: 48px;
             object-fit: contain;
-            transition: opacity 0.28s ease, transform 0.28s ease;
+            transition: opacity 0.32s var(--ease-fluid), transform 0.36s var(--ease-fluid);
         }
 
-        .logo-ring img.logo-dark {
-            opacity: 1;
-            transform: scale(1);
-        }
-
-        .logo-ring img.logo-light {
-            opacity: 0;
-            transform: scale(0.92);
-        }
-
-        html[data-theme="light"] .logo-ring img.logo-dark {
-            opacity: 0;
-            transform: scale(0.92);
-        }
-
-        html[data-theme="light"] .logo-ring img.logo-light {
-            opacity: 1;
-            transform: scale(1);
-        }
+        .logo-ring img.logo-dark { opacity: 1; transform: scale(1); }
+        .logo-ring img.logo-light { opacity: 0; transform: scale(0.9); }
+        html[data-theme="light"] .logo-ring img.logo-dark { opacity: 0; transform: scale(0.9); }
+        html[data-theme="light"] .logo-ring img.logo-light { opacity: 1; transform: scale(1); }
 
         .brand-title {
             font-family: "Ndot-55", NothingNormal2, sans-serif;
-            font-size: 2rem;
-            letter-spacing: 0.04em;
+            font-size: 1.95rem;
+            letter-spacing: 0.06em;
             color: var(--hub-title);
-            line-height: 1.1;
-            transition: color 0.25s ease;
+            line-height: 1.04;
+            transition: color 0.3s var(--ease-fluid);
         }
 
         .brand-subtitle {
-            margin-top: 8px;
-            font-size: 13px;
+            margin: 0;
+            font-size: 12.5px;
             color: var(--hub-text-sub);
-            line-height: 1.5;
-            transition: color 0.25s ease;
+            line-height: 1.4;
+            transition: color 0.3s var(--ease-fluid);
         }
 
         .status-chip {
             display: inline-flex;
             align-items: center;
             gap: 8px;
-            padding: 6px 12px;
-            border-radius: 14px;
-            max-width: 100%;
-            text-align: left;
+            padding: 4px 12px;
+            border-radius: 9999px;
             background: var(--hub-chip-bg);
             border: 1px solid var(--hub-chip-border);
-            font-size: 11.5px;
+            font-size: 11px;
             color: var(--hub-chip-fg);
-            margin-top: 14px;
-            transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+            margin-top: 3px;
+            transition: background-color 0.28s var(--ease-fluid), border-color 0.28s var(--ease-fluid), color 0.28s var(--ease-fluid);
         }
 
         .status-dot {
@@ -235,43 +275,50 @@
             height: 7px;
             border-radius: 9999px;
             background: #22c55e;
-            box-shadow: 0 0 8px rgba(34, 197, 94, 0.7);
+            box-shadow: 0 0 10px rgba(34, 197, 94, 0.72);
         }
 
         .status-dot.pending {
             background: #f59e0b;
-            box-shadow: 0 0 8px rgba(245, 158, 11, 0.65);
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.65);
         }
 
         .actions-stack {
             display: flex;
-            flex-direction: column;
+            flex-direction: row;
+            align-items: center;
             gap: 10px;
+            flex-wrap: wrap;
         }
 
         #scan_button {
-            width: 100%;
+            width: auto;
         }
 
         #scan_button-c {
-            width: 100%;
-            padding: 13px 20px;
+            min-width: 190px;
+            padding: 13px 26px;
             border-radius: 9999px;
             background: var(--hub-cta-bg);
             color: var(--hub-cta-fg);
             font-weight: 700;
-            font-size: 14px;
+            font-size: 13.5px;
+            letter-spacing: 0.015em;
             text-align: center;
             cursor: pointer;
             border: 1px solid transparent;
-            transition: transform 0.15s ease, background-color 0.25s ease, color 0.25s ease, box-shadow 0.2s ease;
+            transition: transform 0.22s var(--ease-fluid), background-color 0.25s var(--ease-fluid), color 0.25s var(--ease-fluid), box-shadow 0.28s var(--ease-fluid);
         }
 
         #scan_button-c:hover {
-            transform: translateY(-1px);
+            transform: translateY(-2px);
             background: #d71921;
             color: #ffffff;
-            box-shadow: 0 8px 24px rgba(215, 25, 33, 0.35);
+            box-shadow: 0 10px 28px rgba(215, 25, 33, 0.36);
+        }
+
+        #scan_button-c:active {
+            transform: translateY(0) scale(0.98);
         }
 
         #scan_button-c.is-disabled {
@@ -282,35 +329,46 @@
         }
 
         .secondary-btn {
-            width: 100%;
-            padding: 10px 16px;
+            width: auto;
+            padding: 12px 18px;
             border-radius: 9999px;
             background: var(--hub-sec-bg);
             border: 1px solid var(--hub-sec-border);
             color: var(--hub-sec-fg);
-            font-size: 12.5px;
+            font-size: 12px;
+            font-weight: 500;
             cursor: pointer;
+            white-space: nowrap;
             text-align: center;
-            transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+            transition: transform 0.2s var(--ease-fluid), background 0.25s var(--ease-fluid), border-color 0.25s var(--ease-fluid), color 0.25s var(--ease-fluid);
         }
 
         .secondary-btn:hover {
             background: var(--hub-sec-hover);
-            border-color: var(--hub-dev-hover-border);
+            border-color: var(--hub-card-top);
+            transform: translateY(-1px);
+        }
+
+        .secondary-btn:active {
+            transform: scale(0.98);
         }
 
         .error-alert {
             display: none;
-            flex-direction: column;
-            gap: 8px;
-            padding: 10px 12px;
-            border-radius: 12px;
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 10px 14px;
+            border-radius: 14px;
             background: rgba(215, 25, 33, 0.12);
             border: 1px solid rgba(215, 25, 33, 0.4);
             color: var(--hub-banner-fg);
             font-size: 11.5px;
             line-height: 1.45;
             text-align: left;
+            animation: earRiseIn 0.28s var(--ease-fluid) both;
         }
 
         .error-alert-actions {
@@ -320,15 +378,15 @@
         }
 
         .error-alert-btn {
-            padding: 4px 10px;
+            padding: 4px 11px;
             border-radius: 9999px;
             font-size: 11px;
             font-weight: 600;
             background: rgba(215, 25, 33, 0.18);
-            border: 1px solid rgba(215, 25, 33, 0.45);
+            border: 1px solid rgba(215, 25, 33, 0.42);
             color: inherit;
             cursor: pointer;
-            transition: background-color 0.15s ease;
+            transition: background-color 0.18s var(--ease-fluid), color 0.18s var(--ease-fluid);
         }
 
         .error-alert-btn:hover {
@@ -336,42 +394,103 @@
             color: #ffffff;
         }
 
+        /* Inline Horizontal Onboarding Ribbon */
         .steps-list {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            padding-top: 14px;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+            padding-top: 13px;
             border-top: 1px solid var(--hub-card-border);
-            transition: border-color 0.25s ease;
+            transition: border-color 0.3s var(--ease-fluid);
         }
 
         .step-item {
             display: flex;
-            align-items: flex-start;
+            align-items: center;
             gap: 10px;
-            font-size: 12px;
+            font-size: 11.5px;
             color: var(--hub-text-sub);
-            line-height: 1.45;
-            transition: color 0.25s ease;
+            line-height: 1.35;
+            transition: color 0.3s var(--ease-fluid);
         }
 
         .step-num {
             flex-shrink: 0;
-            width: 20px;
-            height: 20px;
+            width: 22px;
+            height: 22px;
             border-radius: 9999px;
             background: var(--hub-step-bg);
+            border: 1px solid var(--hub-card-border);
             color: var(--hub-step-fg);
             font-family: Consolas, monospace;
-            font-size: 11px;
+            font-size: 10.5px;
+            font-weight: 700;
             display: flex;
             align-items: center;
             justify-content: center;
-            transition: background-color 0.25s ease, color 0.25s ease;
+            transition: background-color 0.3s var(--ease-fluid), color 0.3s var(--ease-fluid);
         }
 
+        /* Remembered Device Spotlight Strip */
+        #remembered-spotlight {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 12px 20px;
+            border-radius: 18px;
+            flex-shrink: 0;
+            animation: earRiseIn 0.48s var(--ease-fluid) 40ms both;
+        }
+
+        .spotlight-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            min-width: 0;
+        }
+
+        .spotlight-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 9999px;
+            background: rgba(215, 25, 33, 0.14);
+            border: 1px solid rgba(215, 25, 33, 0.35);
+            color: #fca5a5;
+            font-family: Consolas, monospace;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            flex-shrink: 0;
+        }
+
+        html[data-theme="light"] .spotlight-badge {
+            color: #b91c1c;
+            background: rgba(215, 25, 33, 0.09);
+        }
+
+        .spotlight-name {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--hub-title);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .spotlight-meta {
+            font-family: Consolas, monospace;
+            font-size: 11px;
+            color: var(--hub-text-muted);
+        }
+
+        /* Full-width Hardware Catalog */
         .catalog-panel {
-            padding: 22px 22px 18px;
+            flex: 1;
+            padding: 18px 22px 16px;
             display: flex;
             flex-direction: column;
             min-height: 0;
@@ -384,15 +503,17 @@
             align-items: center;
             justify-content: space-between;
             gap: 12px;
-            margin-bottom: 14px;
+            margin-bottom: 12px;
+            padding-bottom: 11px;
+            border-bottom: 1px solid var(--hub-card-border);
         }
 
         .catalog-title {
             font-family: "Ndot-55", NothingNormal2, sans-serif;
-            font-size: 1.15rem;
-            letter-spacing: 0.05em;
+            font-size: 1.1rem;
+            letter-spacing: 0.06em;
             color: var(--hub-title);
-            transition: color 0.25s ease;
+            transition: color 0.3s var(--ease-fluid);
         }
 
         .catalog-controls {
@@ -402,21 +523,35 @@
             flex-wrap: wrap;
         }
 
+        .filter-track {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            padding: 3px;
+            border-radius: 9999px;
+            background: var(--hub-pill-track);
+            border: 1px solid var(--hub-chip-border);
+        }
+
         .filter-pill {
-            padding: 5px 12px;
+            padding: 5px 14px;
             border-radius: 9999px;
             font-size: 11.5px;
-            background: var(--hub-sec-bg);
-            border: 1px solid var(--hub-chip-border);
+            font-weight: 500;
+            background: transparent;
+            border: 1px solid transparent;
             color: var(--hub-text-sub);
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: background-color 0.24s var(--ease-fluid), color 0.24s var(--ease-fluid), transform 0.18s var(--ease-fluid);
+        }
+
+        .filter-pill:hover {
+            color: var(--hub-text);
         }
 
         .filter-pill.active {
             background: var(--hub-cta-bg);
             color: var(--hub-cta-fg);
-            border-color: var(--hub-cta-bg);
             font-weight: 700;
         }
 
@@ -424,15 +559,16 @@
             background: var(--hub-input-bg);
             border: 1px solid var(--hub-sec-border);
             border-radius: 9999px;
-            padding: 6px 14px;
+            padding: 7px 15px;
             color: var(--hub-text);
             font-size: 12px;
-            width: 170px;
+            width: 175px;
             outline: none;
-            transition: border-color 0.2s ease, background-color 0.25s ease, color 0.25s ease;
+            transition: width 0.28s var(--ease-fluid), border-color 0.24s var(--ease-fluid), background-color 0.28s var(--ease-fluid), color 0.28s var(--ease-fluid);
         }
 
         .search-input:focus {
+            width: 230px;
             border-color: #d71921;
         }
 
@@ -440,39 +576,100 @@
             flex: 1;
             min-height: 0;
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
             grid-auto-rows: max-content;
             align-content: start;
-            gap: 10px;
+            gap: 12px;
             overflow-y: auto;
-            padding-right: 4px;
+            padding: 4px 6px 6px 2px;
         }
 
         .device-card {
+            position: relative;
+            overflow: hidden;
             background: var(--hub-dev-bg);
             border: 1px solid var(--hub-dev-border);
-            border-radius: 14px;
-            padding: 12px 10px;
-            min-height: 128px;
+            border-top-color: var(--hub-dev-top);
+            border-radius: 18px;
+            padding: 15px 12px;
+            min-height: 138px;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
             text-align: center;
             gap: 8px;
-            transition: border-color 0.2s ease, background-color 0.25s ease, transform 0.15s ease;
+            cursor: default;
+            animation: earRiseIn 0.42s var(--ease-fluid) both;
+            animation-delay: calc(var(--i, 0) * 18ms);
+            transition: border-color 0.24s var(--ease-fluid), background 0.26s var(--ease-fluid), transform 0.26s var(--ease-fluid);
+        }
+
+        /* Interactive cursor-tracking spotlight (zero GPU cost on Linux since disabled there) */
+        .device-card::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(150px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.1), transparent 65%);
+            opacity: 0;
+            transition: opacity 0.25s var(--ease-fluid);
+            pointer-events: none;
+        }
+
+        html[data-theme="light"] .device-card::before {
+            background: radial-gradient(150px circle at var(--mx, 50%) var(--my, 50%), rgba(215, 25, 33, 0.08), transparent 65%);
+        }
+
+        .device-card:hover::before {
+            opacity: 1;
+        }
+
+        .device-card::after {
+            content: "";
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 5px;
+            height: 5px;
+            border-radius: 9999px;
+            background: #d71921;
+            opacity: 0;
+            transform: scale(0.6);
+            transition: opacity 0.22s var(--ease-fluid), transform 0.22s var(--ease-fluid);
+            pointer-events: none;
         }
 
         .device-card:hover {
             background: var(--hub-dev-hover);
             border-color: var(--hub-dev-hover-border);
-            transform: translateY(-2px);
+            transform: translateY(-3px);
+        }
+
+        .device-card:hover::after {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .device-card:active {
+            transform: translateY(-1px) scale(0.98);
         }
 
         .device-card img {
-            width: 64px;
-            height: 64px;
+            width: 68px;
+            height: 68px;
             object-fit: contain;
+            transition: transform 0.3s var(--ease-fluid);
+        }
+
+        .device-card:hover img {
+            transform: scale(1.08);
+        }
+
+        @media (max-width: 900px) {
+            .hub-shell { height: auto; }
+            .steps-list { grid-template-columns: 1fr; gap: 8px; }
+            .hero-row { flex-direction: column; align-items: flex-start; }
+            .actions-stack { width: 100%; }
         }
 
         .device-name {
@@ -480,15 +677,16 @@
             color: var(--hub-text);
             font-weight: 600;
             line-height: 1.25;
-            transition: color 0.25s ease;
+            transition: color 0.3s var(--ease-fluid);
         }
 
         .device-tag {
-            font-size: 10px;
+            font-size: 9.5px;
             color: var(--hub-text-sub);
             text-transform: uppercase;
-            letter-spacing: 0.06em;
-            transition: color 0.25s ease;
+            letter-spacing: 0.08em;
+            font-family: Consolas, monospace;
+            transition: color 0.3s var(--ease-fluid);
         }
 
         .hub-footer {
@@ -497,10 +695,10 @@
             align-items: center;
             justify-content: space-between;
             gap: 12px;
-            font-size: 11.5px;
+            font-size: 11px;
             color: var(--hub-text-muted);
-            padding: 4px 4px 0;
-            transition: color 0.25s ease;
+            padding: 2px 6px 0;
+            transition: color 0.3s var(--ease-fluid);
         }
 
         .footer-heart {
@@ -516,7 +714,7 @@
         .footer-links a {
             color: var(--hub-text-sub);
             text-decoration: none;
-            transition: color 0.15s ease;
+            transition: color 0.18s var(--ease-fluid);
         }
 
         .footer-links a:hover {
@@ -532,63 +730,80 @@
         </div>
 
         <section class="hub-grid">
-            <!-- Left: Connection Hub -->
+            <!-- Top: Full-Width Command Center Hero Bar -->
             <div class="glass-card connect-panel">
-                <div class="brand-lockup">
-                    <div class="logo-ring">
-                        <img class="logo-dark" src="./icons/dark_mode.png" alt="Nothing Ear (PC) logo" />
-                        <img class="logo-light" src="./icons/light_mode.png" alt="Nothing Ear (PC) logo" />
+                <div class="hero-row">
+                    <div class="brand-lockup">
+                        <div class="logo-ring">
+                            <img class="logo-dark" src="./icons/dark_mode.png" alt="Nothing Ear (PC) logo" />
+                            <img class="logo-light" src="./icons/light_mode.png" alt="Nothing Ear (PC) logo" />
+                        </div>
+                        <div class="brand-meta">
+                            <div class="brand-title-row">
+                                <div class="brand-title">ear (pc)</div>
+                            </div>
+                            <p class="brand-subtitle">Native Windows control companion for Nothing &amp; CMF audio devices.</p>
+                            <div class="status-chip" id="bridge-status-chip">
+                                <span class="status-dot" id="bridge-status-dot"></span>
+                                <span id="bridge-status-text">Checking Bluetooth bridge...</span>
+                            </div>
+                        </div>
                     </div>
-                    <div class="brand-title">ear (pc)</div>
-                    <p class="brand-subtitle">
-                        Native Windows control companion for Nothing &amp; CMF audio devices.
-                    </p>
-                    <div class="status-chip" id="bridge-status-chip">
-                        <span class="status-dot" id="bridge-status-dot"></span>
-                        <span id="bridge-status-text">Checking Bluetooth bridge...</span>
+
+                    <div class="actions-stack">
+                        <div id="scan_button" onclick="handleConnectClick()">
+                            <div id="scan_button-c">Connect Device</div>
+                        </div>
+                        <button type="button" class="secondary-btn" onclick="openWindowsBluetooth()">
+                            Open Windows Bluetooth Settings
+                        </button>
                     </div>
                 </div>
 
-                <div class="actions-stack">
-                    <div id="scan_button" onclick="handleConnectClick()">
-                        <div id="scan_button-c">Connect Device</div>
-                    </div>
-                    <button type="button" class="secondary-btn" onclick="openWindowsBluetooth()">
-                        Open Windows Bluetooth Settings
-                    </button>
-                    <div id="connection-error-box" class="error-alert" role="alert">
-                        <div id="connection-error-text"></div>
-                        <div class="error-alert-actions">
-                            <button type="button" class="error-alert-btn" onclick="openDiagnosticsLog()">Diagnostics Log</button>
-                            <button type="button" class="error-alert-btn" onclick="clearHostConnectionError()">Dismiss</button>
-                        </div>
+                <div id="connection-error-box" class="error-alert" role="alert">
+                    <div id="connection-error-text"></div>
+                    <div class="error-alert-actions">
+                        <button type="button" class="error-alert-btn" onclick="openDiagnosticsLog()">Diagnostics Log</button>
+                        <button type="button" class="error-alert-btn" onclick="clearHostConnectionError()">Dismiss</button>
                     </div>
                 </div>
 
                 <div class="steps-list">
                     <div class="step-item">
-                        <span class="step-num">1</span>
+                        <span class="step-num">01</span>
                         <span>Pair your Nothing or CMF audio device in Windows Bluetooth Settings.</span>
                     </div>
                     <div class="step-item">
-                        <span class="step-num">2</span>
+                        <span class="step-num">02</span>
                         <span>Keep earbuds out of the case or headphones powered on and connected.</span>
                     </div>
                     <div class="step-item">
-                        <span class="step-num">3</span>
+                        <span class="step-num">03</span>
                         <span>Click <strong>Connect Device</strong> to detect your model and load controls.</span>
                     </div>
                 </div>
             </div>
 
-            <!-- Right: Supported Hardware Explorer -->
+            <!-- Conditional Spotlight Strip for Recently Connected Device -->
+            <div id="remembered-spotlight" class="glass-card">
+                <div class="spotlight-left">
+                    <span class="spotlight-badge">Recent</span>
+                    <span id="spotlight-name" class="spotlight-name"></span>
+                    <span id="spotlight-meta" class="spotlight-meta"></span>
+                </div>
+                <button type="button" class="secondary-btn" style="padding: 7px 16px;" onclick="handleConnectClick()">Quick Connect</button>
+            </div>
+
+            <!-- Full-Width Bento Supported Hardware Showcase -->
             <div class="glass-card catalog-panel">
                 <div class="catalog-header">
                     <div class="catalog-title">SUPPORTED HARDWARE (<span id="device-count">20</span>)</div>
                     <div class="catalog-controls">
-                        <button type="button" class="filter-pill active" data-brand="all">All</button>
-                        <button type="button" class="filter-pill" data-brand="nothing">Nothing</button>
-                        <button type="button" class="filter-pill" data-brand="cmf">CMF</button>
+                        <div class="filter-track">
+                            <button type="button" class="filter-pill active" data-brand="all">All</button>
+                            <button type="button" class="filter-pill" data-brand="nothing">Nothing</button>
+                            <button type="button" class="filter-pill" data-brand="cmf">CMF</button>
+                        </div>
                         <input id="device-search" class="search-input" type="search" placeholder="Search model..." />
                     </div>
                 </div>
@@ -643,13 +858,44 @@
             });
 
             countEl.textContent = String(filtered.length);
-            grid.innerHTML = filtered.map(item => `
-                <div class="device-card" data-device-card>
+            grid.innerHTML = filtered.map((item, idx) => `
+                <div class="device-card" data-device-card style="--i:${idx}">
                     <img src="${item.img}" alt="${item.name}" loading="lazy" />
                     <div class="device-name">${item.name}</div>
                     <div class="device-tag">${item.brand}</div>
                 </div>
             `).join("");
+        }
+
+        function renderRememberedSpotlight() {
+            const spot = document.getElementById("remembered-spotlight");
+            const list = Array.isArray(window.__earRememberedDevices) ? window.__earRememberedDevices : [];
+            if (!spot || list.length === 0) {
+                return;
+            }
+            const latest = list[0];
+            if (!latest || (!latest.deviceName && !latest.bluetoothAddress)) {
+                return;
+            }
+            const nameEl = document.getElementById("spotlight-name");
+            const metaEl = document.getElementById("spotlight-meta");
+            if (nameEl) nameEl.textContent = latest.deviceName || "Remembered Device";
+            if (metaEl) metaEl.textContent = latest.modelBase ? `${latest.modelBase} · Ready` : "Ready to reconnect";
+            spot.style.display = "flex";
+        }
+
+        function installSpotlightPointerTracking() {
+            const grid = document.getElementById("devices-grid");
+            if (!grid || window.__earPlatform === "linux") {
+                return;
+            }
+            grid.addEventListener("pointermove", (e) => {
+                const card = e.target && e.target.closest ? e.target.closest(".device-card") : null;
+                if (!card) return;
+                const rect = card.getBoundingClientRect();
+                card.style.setProperty("--mx", `${((e.clientX - rect.left) / rect.width) * 100}%`);
+                card.style.setProperty("--my", `${((e.clientY - rect.top) / rect.height) * 100}%`);
+            });
         }
 
         function openWindowsBluetooth() {
@@ -843,10 +1089,16 @@
             }
 
             isConnecting = true;
-            clearHostConnectionError();
-            setConnectingState(true, `Detected ${info.deviceName || model.name} — auto-connecting...`, "Auto-Connecting...");
-            persistAndReportRecognition(info.bluetoothAddress, info.deviceName, info.sku, model);
-            switchViewFromModelID(model, info.sku);
+            try {
+                clearHostConnectionError();
+                setConnectingState(true, `Detected ${info.deviceName || model.name} — auto-connecting...`, "Auto-Connecting...");
+                persistAndReportRecognition(info.bluetoothAddress, info.deviceName, info.sku, model);
+                switchViewFromModelID(model, info.sku);
+            } catch (err) {
+                isConnecting = false;
+                setConnectingState(false, "Bluetooth Serial Bridge Ready", "Connect Device");
+                showHostConnectionError(err?.message || "Auto-connect failed.");
+            }
         };
 
         // Robust desktop connection handshake: awaits cleanup, uses 4s FastPair probe + Remembered/Name SPP fallback
@@ -1009,7 +1261,7 @@
         function handleConnectClick() {
             if (!navigator.serial) {
                 const textEl = document.getElementById("bridge-status-text");
-                textEl.textContent = "Bluetooth Serial bridge activates in Phase 2";
+                textEl.textContent = "Bluetooth Serial bridge is unavailable";
                 return;
             }
             window.scanNewDevicesFastpair();
@@ -1036,6 +1288,8 @@
                 verEl.textContent = ` · v${window.__earAppVersion}`;
             }
             renderDevices();
+            renderRememberedSpotlight();
+            installSpotlightPointerTracking();
 
             document.querySelectorAll(".filter-pill").forEach(btn => {
                 btn.addEventListener("click", () => {
@@ -1043,12 +1297,16 @@
                     btn.classList.add("active");
                     activeBrand = btn.dataset.brand || "all";
                     renderDevices();
+            renderRememberedSpotlight();
+            installSpotlightPointerTracking();
                 });
             });
 
             document.getElementById("device-search").addEventListener("input", (e) => {
                 searchQuery = (e.target.value || "").trim().toLowerCase();
                 renderDevices();
+            renderRememberedSpotlight();
+            installSpotlightPointerTracking();
             });
         });
 
@@ -1057,7 +1315,7 @@
             const dateBanner = document.getElementById("announcement-date");
             const bannerDate = new Date(dateBanner.innerHTML);
             const diffInDays = (new Date() - bannerDate) / (1000 * 60 * 60 * 24);
-            if (diffInDays <= 7) {
+            if (diffInDays >= 0 && diffInDays <= 7) {
                 banner.style.display = "inline-flex";
             }
 
@@ -1073,8 +1331,8 @@
                 }
             } else {
                 dot.classList.add("pending");
-                text.textContent = "Desktop Shell Ready · Bluetooth Bridge in Phase 2";
-                btn.textContent = "Connect Device (Phase 2)";
+                text.textContent = "Bluetooth Serial Bridge Unavailable";
+                btn.textContent = "Bluetooth Unavailable";
                 btn.classList.add("is-disabled");
             }
         };

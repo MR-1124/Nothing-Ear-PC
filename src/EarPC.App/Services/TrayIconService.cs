@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Windows.Forms;
+using EarPC.Bluetooth;
 
 namespace EarPC.App.Services;
 
@@ -23,7 +24,7 @@ internal sealed class TrayIconService : IDisposable
         _darkIcon = AppThemeService.CreateTrayIconFromEmbeddedPng("dark_mode.png") ?? (Icon)SystemIcons.Application.Clone();
         _lightIcon = AppThemeService.CreateTrayIconFromEmbeddedPng("light_mode.png") ?? (Icon)_darkIcon.Clone();
 
-        _statusItem = new ToolStripMenuItem("Disconnected")
+        _statusItem = new ToolStripMenuItem(LocalizationService.Get("tray_disconnected"))
         {
             Enabled = false
         };
@@ -33,13 +34,13 @@ internal sealed class TrayIconService : IDisposable
             ShowImageMargin = false
         };
 
-        var showItem = new ToolStripMenuItem("Show Nothing Ear (PC)");
+        var showItem = new ToolStripMenuItem(LocalizationService.Get("tray_show_app"));
         showItem.Click += (_, _) => ShowRequested?.Invoke();
 
-        var btItem = new ToolStripMenuItem("Windows Bluetooth Settings");
+        var btItem = new ToolStripMenuItem(LocalizationService.Get("tray_bluetooth_settings"));
         btItem.Click += (_, _) => BluetoothSettingsRequested?.Invoke();
 
-        var exitItem = new ToolStripMenuItem("Quit");
+        var exitItem = new ToolStripMenuItem(LocalizationService.Get("tray_quit"));
         exitItem.Click += (_, _) => ExitRequested?.Invoke();
 
         _menu.Items.Add(_statusItem);
@@ -77,11 +78,23 @@ internal sealed class TrayIconService : IDisposable
 
     public void UpdateStatus(string statusText)
     {
-        string clean = string.IsNullOrWhiteSpace(statusText) ? "Disconnected" : statusText.Trim();
+        string clean = string.IsNullOrWhiteSpace(statusText) ? LocalizationService.Get("tray_disconnected") : statusText.Trim();
         _statusItem.Text = clean;
 
         string tooltip = $"Nothing Ear (PC) · {clean}";
         _notifyIcon.Text = tooltip.Length > 63 ? tooltip[..63] : tooltip;
+    }
+
+    public void ShowNotification(string title, string message, ToolTipIcon icon = ToolTipIcon.Info)
+    {
+        try
+        {
+            _notifyIcon.ShowBalloonTip(5000, title, message, icon);
+        }
+        catch
+        {
+            // Notifications are best-effort.
+        }
     }
 
     public void Dispose()

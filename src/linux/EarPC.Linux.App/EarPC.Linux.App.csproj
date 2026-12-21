@@ -8,10 +8,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>EarPC.Linux.App</RootNamespace>
     <AssemblyName>NothingEarPC</AssemblyName>
-    <Version>1.1.5</Version>
-    <Product>Nothing Ear (PC)</Product>
-    <Authors>MR-1124</Authors>
-    <Company>MR-1124</Company>
     <Description>Native Linux GTK3 + WebKitGTK desktop companion for Nothing &amp; CMF audio devices, developed by MR-1124</Description>
   </PropertyGroup>
 

@@ -10,10 +10,6 @@
     <RootNamespace>EarPC.App</RootNamespace>
     <AssemblyName>NothingEarPC</AssemblyName>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.1.5</Version>
-    <Product>Nothing Ear (PC)</Product>
-    <Authors>MR-1124</Authors>
-    <Company>MR-1124</Company>
     <Description>Native Windows desktop companion for Nothing &amp; CMF audio devices, developed by MR-1124</Description>
   </PropertyGroup>
 
@@ -49,8 +45,8 @@
   </ItemGroup>
 
   <Target Name="EnsureEarWebSource" BeforeTargets="CollectPackageReferences;BeforeResolveReferences" Condition="!Exists('..\..\ear-web\res\index.html')">
-    <Message Importance="high" Text="Fetching upstream radiance-project/ear-web assets into ..\..\ear-web..." />
-    <Exec Command="git clone --depth 1 https://github.com/radiance-project/ear-web.git &quot;$(MSBuildThisFileDirectory)..\..\ear-web&quot;" />
+    <Message Importance="high" Text="Fetching upstream radiance-project/ear-web ($(EarWebCommit)) assets into ..\..\ear-web..." />
+    <Exec Command="git init &quot;$(MSBuildThisFileDirectory)..\..\ear-web&quot; &amp;&amp; git -C &quot;$(MSBuildThisFileDirectory)..\..\ear-web&quot; remote add origin https://github.com/radiance-project/ear-web.git &amp;&amp; git -C &quot;$(MSBuildThisFileDirectory)..\..\ear-web&quot; fetch --depth 1 origin $(EarWebCommit) &amp;&amp; git -C &quot;$(MSBuildThisFileDirectory)..\..\ear-web&quot; checkout FETCH_HEAD" />
   </Target>
 
 </Project>

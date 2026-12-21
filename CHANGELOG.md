@@ -6,6 +6,132 @@ If you run into any bugs, device connection failures, or UI issues, please [open
 
 ---
 
+## [2.0.0] — 2026-12-21
+
+Milestone 4 major feature release: CLI/IPC control API, persistent rotating logs, update checker, low-battery alerts, global hotkeys, lightweight i18n, and optional Windows code signing.
+
+### Fixed
+- Equalizer presets now share one layout across device models. Custom keeps the same width as its neighbors, and gain labels appear only when the device page requests them.
+- Touch controls open inside the device card with a fixed Back button and a label for the selected bud, case or dial. Returning immediately no longer triggers a delayed overlay. The single-page Quick Settings model also uses the desktop layout.
+- Windows Settings now gives Dark and Light equal space and makes the active WRAP state visible. Bass icons retain their contrast in light mode.
+
+### Added
+- **CLI / IPC Control API (`src/EarPC.Core/IpcCommandProtocol.cs`)**:
+  - Upgraded Windows Named Pipe (`SingleInstanceManager`) and Linux Unix Domain Socket (`LinuxSingleInstanceManager`) to bidirectional JSON request/response while staying backward-compatible with `ACTIVATE`.
+  - Added `--help`, `--status`, `--show`/`--activate`, `--flyout`, `--anc`, `--anc-strength`, `--bass`, `--eq`, `--low-latency`, `--in-ear`, `--spatial`, `--find-buds`, and `--quit` CLI flags across both Windows and Linux hosts (ideal for scripts and Wayland/GNOME/KDE/Hyprland custom shortcuts).
+- **Persistent Rotating `Logs/` (`src/EarPC.Core/ProtocolDiagnosticsLog.cs`)**:
+  - Added `AttachLogDirectory` writing MAC-redacted entries to `Logs/earpc-diagnostics.log` with bounded size rotation (`512 KB`, up to `3` files) on both Windows and Linux.
+- **In-App Update Checker (`src/EarPC.Core/UpdateChecker.cs`)**:
+  - Added GitHub Releases API semantic-version checking with opt-out startup notification (`CheckForUpdates`) and a **Check Updates** button in both Windows and Linux Settings dialogs.
+- **Low-Battery Desktop Notifications (`src/EarPC.Core/LowBatteryMonitor.cs`)**:
+  - Added per-component (`Left`/`Right`/`Case`/`Headphones`) discharge tracking with `5%` hysteresis and device/disconnect reset.
+  - Wired to Windows `NotifyIcon.ShowBalloonTip` and Linux `notify-send` (safe `ArgumentList` invocation).
+- **Opt-In Windows Global Hotkeys (`src/EarPC.App/Services/GlobalHotkeyService.cs`)**:
+  - Added `Ctrl+Alt+A` (cycle ANC), `Ctrl+Alt+B` (toggle Ultra Bass), and `Ctrl+Alt+F` (toggle Tray Flyout) via Win32 `RegisterHotKey`, disabled by default until toggled on in Settings.
+- **Lightweight i18n (`src/EarPC.Core/LocalizationService.cs`)**:
+  - Added `en`/`es`/`fr`/`de` localization catalog with `auto` OS UI language detection and English fallback (wired to Windows tray menu, low-battery notifications, and update status copy).
+- **Optional Windows Code Signing**:
+  - Added Authenticode signing hook in `scripts/build-release.ps1` gated on `EARPC_CERT_PFX` (with optional `EARPC_CERT_PASSWORD` and `EARPC_TIMESTAMP_URL`).
+- **Full Desktop Layout Redesign (Nothing OS × Smoked Monochrome Glass)**:
+  - **Connection Hub (`index.html`)**: Replaced the static 50/50 split with a full-width Command Center layout featuring a horizontal Hero Command Bar, inline 3-step onboarding ribbon, conditional Recent Device spotlight strip, full-width hardware showcase grid with segmented pill filter track, expanding search input, staggered entrance choreography, and cursor-tracking radial spotlight glow.
+  - **Connected Device Dashboard (`desktop-shell.js`, `desktop-theme.css`, `linux-theme.css`)**: Replaced upstream `ear-web`'s narrow centered mobile column and hidden `< • • • >` carousel across all 20 `MainControl_*` pages with a widescreen **2-Zone Asymmetric Bento Workspace** (Hero Hardware Stage left; Noise Control, Ultra Bass, Equalizer Studio, and Quick Settings/Case all live & visible simultaneously right), while keeping upstream 305px `#selector`/`#selector_bass` geometry pixel-aligned and neutralizing `viewport_scale.js` zooming. Linux WebKitGTK renders the identical Bento layout with single-layer smoked-glass gradients and zero `backdrop-filter: blur()` / fixed `::before` layers to prevent VM tile seams.
+  - **Settings & Diagnostics Redesign (`SettingsDialog.xaml(.cs)`, `LinuxSettingsDialog.cs`, `LinuxMainWindow.cs`, `LinuxGtkInterop.cs`)**: Upgraded to a spacious 2-column studio window (`940 × 640` Windows / `920 × 620` Linux) with custom animated pill toggle switches, segmented Dark/Light theme switcher, custom rounded dark/light `ComboBox` dropdown, custom thin ScrollBars, and a full-height filterable (`ALL`/`BT`/`WEB`/`ERR`) color-coded Bluetooth terminal console.
+  - **System Tray Flyout Polish (`TrayFlyoutWindow.xaml`)**: Fixed the `v2.0.0`/Sun footer collision via separated grid columns, replaced the stock rectangular `Slider` and sharp `ProgressBar`s with rounded pill/capsule templates, and removed dotted focus outlines.
+  - **Mock-BT Self-Test Alignment**: Updated `MainWindow.xaml.cs` and `LinuxMainWindow.cs` mock-BT verification checks from hidden-carousel opacity checks to live Bento visibility assertions.
+- **Tests**: Added `Milestone4Tests.cs` covering IPC parsing/roundtrip, `LowBatteryMonitor` hysteresis, `UpdateChecker`, rotating redacted `ProtocolDiagnosticsLog`, and `LocalizationService` (`69` Windows tests, `57` Linux tests).
+
+---
+
+## [1.3.0] — 2026-12-21
+
+Milestone 3 architecture, packaging, licensing, CI/CD, and repository hygiene release.
+
+### Added & Changed
+- **Shared Core Extraction (`src/EarPC.Core/`)**:
+  - Extracted the 9 pure cross-platform C# files (`AppEnvironment`, `AppSettings`, `BluetoothProtocolConstants`, `FlyoutState`, `IBluetoothSerialTransport`, `IDevicePicker`, `MockNothingBluetoothTransport`, `ProtocolDiagnosticsLog`, `SerialBridgeHost`) out of `EarPC.Bluetooth` into `EarPC.Core` (`net10.0`), referenced directly by both `EarPC.Bluetooth` and `EarPC.Linux.Core` (eliminating source file linking).
+- **Single-Source Versioning & Reproducible Upstream Fetch**:
+  - Added root `Directory.Build.props` defining `<AppVersion>1.3.0</AppVersion>`, `<EarWebCommit>`, and shared package metadata inherited by all `.csproj` projects.
+  - Pinned `radiance-project/ear-web` fetches to commit `108c85457722f10475873f84425964cc0414bd1f` in `.csproj` targets, build scripts, `PKGBUILD`, and GitHub Actions workflows.
+  - Parameterized `Package.wxs` (`$(var.AppVersion).0`), `build-release.ps1`, `build-linux-release.ps1`, and `build-linux-release.sh` from `Directory.Build.props`.
+- **Licensing & Community Docs**:
+  - Added full root `LICENSE` (AGPL-3.0-only) and expanded `packaging/EarPC.Installer/License.rtf` with attribution, disclaimer, no-warranty notice, and license summary.
+  - Added `CONTRIBUTING.md`, `SECURITY.md`, `.github/dependabot.yml`, `.github/PULL_REQUEST_TEMPLATE.md`, and `.github/ISSUE_TEMPLATE/{bug_report,device_support,config}.yml`.
+- **Windows MSI Installer (`packaging/EarPC.Installer/`)**:
+  - Added `PerMachineRegistryComponent` (`HKLM\Software\NothingEarPC\Installed`) alongside ICE43/ICE57-compliant `HKCU` KeyPath on `ShortcutsComponent`.
+  - Added `WixToolset.Util.wixext` `util:CloseApplication` to gracefully close running instances on upgrade/uninstall.
+  - Added `AutostartCleanupComponent` (`RemoveRegistryValue`) and WebView2 Evergreen Runtime registry searches (`WEBVIEW2_RUNTIME_SYSTEM` / `WEBVIEW2_RUNTIME_USER`).
+- **Linux Packaging**:
+  - Fixed hicolor icon installation path from `256x256` to the actual `512x512` PNG dimensions across `.deb`, `.rpm`, `.AppImage`, `PKGBUILD`, and Flatpak.
+  - Added `$1` action guards to `deb/postinst` and `deb/prerm`, added `deb/postrm`, bundled `LICENSE` in packages and portable tarballs, and fixed `Homepage`/`URL` links to point to the repository. (Hardcoded `libicu*` SONAMEs remain omitted from `deb/control.in` because `libwebkit2gtk-4.1-0` already pulls in the distro-matched `libicu` transitively.)
+  - Updated `nothing-ear-pc.spec` with openSUSE/SLE dependency conditionals, `%preun`/`%postun` guards, and `%license LICENSE`.
+  - Updated `packaging/linux/arch/PKGBUILD` to be standalone AUR-ready using pinned tag/commit tarballs and `LICENSE` installation.
+  - Added initial Flatpak manifest at `packaging/linux/flatpak/io.github.mr1124.nothing_ear_pc.yml`.
+  - Removed hardcoded user-specific Docker path in `build-linux-release.ps1` and standardized LF allowlisted `SHA256SUMS.txt` generation across Windows and Linux scripts.
+- **CI/CD (`.github/workflows/`)**:
+  - Upgraded `linux-release.yml` to Node 24 actions (`actions/checkout@v7`, `actions/setup-dotnet@v5`, `actions/upload-artifact@v6`, `actions/download-artifact@v6`, `softprops/action-gh-release@v3`), added `ubuntu-26.04` (`libicu78`) alongside `ubuntu-24.04` (`libicu74`) in the test matrix, added `appimagetool` packaging, and added a tag-verified `publish-release` job.
+  - Added `windows-release.yml` to test, build Portable + MSI, verify `SHA256SUMS.txt`, upload artifacts, and attach tag releases.
+- **Minor Fix**: Guarded Linux tray flyout Ultra Bass `-`/`+` buttons when `!_state.Bass.Enabled`.
+
+---
+
+## [1.2.0] — 2026-12-21
+
+Milestone 2 transport resilience, Linux desktop QoL, and Windows multi-monitor/power-management improvements.
+
+### Added & Improved
+- **BlueZ & RFCOMM Resilience (Linux)**:
+  - Subscribed to `org.freedesktop.DBus.NameOwnerChanged` in `BlueZTransport` to clear stale `Profile1` registrations across `bluetoothd` restarts, added `Volatile`/locked `_systemConnection` management, deferred dropped-connection disposal, safe `fd` cleanup on stream construction failures, proper `UnregisterObject` cleanup on registration errors, and idempotent `DisposeAsync`.
+  - Made `BlueZRfcommPort.IsOpen` volatile and synchronized `CloseAsync` vs `HandleRemoteDisconnect` so disconnect calls never race or double-fire.
+  - Hardened `LinuxRfcommFdStream`: added `10s` write deadline timeout, threw `IOException` on `POLLERR`/`POLLNVAL` and hard `read()` errors instead of masking as EOF `0`, and avoided disposing `_writeLock` concurrently with active writes.
+  - Merged multi-adapter `Connected` state with `||` and deduplicated ports in `BlueZDeviceParser`.
+  - Cancelled losing `Task.Delay` timers per iteration and isolated transient exceptions inside `BlueZConnectionMonitor.RunLoopAsync`.
+- **Linux Desktop QoL & Hardening**:
+  - Extracted `GdkPixbuf` pixels on the GTK thread before async D-Bus tray setup, protected SNI state with `_stateLock`, and watched `org.kde.StatusNotifierWatcher` owner changes for automatic re-registration.
+  - Added `--startup` fallback re-showing the main window when no tray host is available (stock GNOME).
+  - Consolidated `openDiagnostics` into `LinuxSettingsDialog` matching Windows.
+  - Updated `LinuxTrayFlyoutWindow` to respect `HasTransparency`/`HasMid`/`HasAdaptive`, hide dual-connect list when disabled, disable unconnected rows at the `2/2` device limit, and avoid false Wayland top-right snapping on negative X11 multi-monitor coordinates.
+  - Wrapped `/dev/dri` enumeration in `try/catch`, narrowed Hyper-V VM detection (no longer misclassifies physical Surface devices), and honored explicit `WEBKIT_DISABLE_COMPOSITING_MODE=0` in `Program.cs`.
+  - Scoped `/tmp` single-instance fallback dir by username and sent `SIGTERM` before escalating to `SIGKILL`.
+  - Scoped `linux-theme.css` flat-layout rule to `body > .hub-shell` and escaped `%` as `%%` in `XdgAutostartService.EscapeDesktopExecArg`.
+  - Added nested `/MainControl/MainControl_<slug>` routing in `LinuxVirtualAssetRouter`.
+- **Windows Resilience & UX**:
+  - Subscribed to `SystemEvents.PowerModeChanged` (`Resume`) to reset auto-connect state/cooldowns on wake, with exponential auto-connect backoff (`20s → 40s → 80s → 160s → 300s`).
+  - Added explicit `WebView2RuntimeNotFoundException` handling with download link guidance.
+  - Updated `TrayFlyoutWindow` to anchor on `Screen.FromPoint(cursor).WorkingArea` with per-monitor DPI handling and debounced `BassSlider_ValueChanged` (`120ms`).
+- **Tests**: Added unit tests for multi-adapter `BlueZDeviceParser`, `XdgAutostartService` `%` escaping, and nested `/MainControl/MainControl_<slug>` routing (`54` Linux tests, `64` Windows tests).
+
+---
+
+## [1.1.6] — 2026-12-21
+
+Milestone 1 stability, security, and correctness update addressing audit findings across Windows, Linux, and shared WebAssets.
+
+### Fixed
+- **Shared WebAssets & Model Controls (`desktop-shell.js`, `serial-polyfill.js`, `index.html`)**:
+  - Fixed inverted ANC strength mapping for **Nothing ear (1)** (`B181`: `3 = Low`, `4 = High`).
+  - Fixed 3-stage Bass Enhance slider range detection for **CMF Clip Pro** (`B189`) and **Nothing Headphone (a)** (`B186`) by honoring `usesThreeStageBass()`.
+  - Added idempotency guard (`__earSerialPolyfillInstalled`), `serial:close` on `reader.cancel()`, bounded `_rxQueue` (`512` chunks), and `30s` request timeouts in `serial-polyfill.js`.
+  - Synced `current_page` on carousel dot clicks, debounced `MutationObserver` updates (`120ms`), diffed `contextChanged` / `deviceStatus` IPC messages, paused background `400ms` polling when hidden, wrapped `VersionUtils.isInVersion` in `try/catch`, guarded `prehydrate` model-id matching, cleaned up stale `"Phase 2"` fallback copy, fixed `announcement-banner` date check (`>= 0 && <= 7`), and reset `isConnecting` on auto-connect exceptions.
+- **Linux High-Severity Fixes (`src/linux/`)**:
+  - Rooted active `PickerDialogSession` and `LinuxSettingsDialog` instances until closed to prevent GC from collecting native GTK signal callbacks.
+  - Serialized `window.__earRememberedDevices` as camelCase (`LinuxDesktopBridgeHelpers.SerializeRememberedDevices`) so remembered-device lookup works on Linux without breaking PascalCase `settings.json`.
+  - Removed duplicate `<script src="/serial-polyfill.js">` and redundant `/linux-bridge-shim.js` injection from `LinuxVirtualAssetRouter.InjectDesktopLayerIntoMainControlHtml`.
+  - Tracked active panel (`Main`/`Quick`/`Eq`) in `LinuxTrayFlyoutWindow` to stop live updates stacking panels, and separated/cleared per-row delegates on `RebuildDualDevices` / `RebuildEqModes`.
+  - Fixed auto-connect suppression: stopped suppressing on every `serial:close` (FastPair handshake), suppressed on explicit **Home** click, cleared suppression on manual `DeviceAuthorized`, closed open ports on navigation, and made `_activeBluetoothAddress` volatile-safe.
+  - Added `_isShuttingDown` guard and `g_idle_add == 0` handle cleanup in `MarshalToGtk` + pending-TCS completion during shutdown to prevent exit hangs and leaked `GCHandle`s.
+  - Replaced stale `"1.1.3"` fallback in `Program.cs --version` with `LinuxDesktopBridgeHelpers.GetAppVersion()`.
+- **Windows / Shared Concurrency, Security & Persistence (`src/EarPC.Bluetooth/`, `src/EarPC.App/`)**:
+  - Enforced `IsVirtualOriginUri(e.Source)` origin validation in `MainWindow.Core_WebMessageReceived`.
+  - Switched auto-connect tracking collections to `ConcurrentDictionary`, synchronized `_settings` access under `_settingsLock`, and made `AppSettingsStore.Save` atomic (`.tmp` + overwrite move) with corrupt-file `.bak` backup on load.
+  - Hardened `SerialBridgeHost`: `try/catch` JSON parsing + `ValueKind` checks, Bluetooth service UUID allowlist, `64 KB` write payload limit, atomic `_openCloseLock` open slot reservation, and bounded `ReadTask` wait before disposing `Cts`.
+  - Fixed `SingleInstanceManager.Dispose()` race by waiting briefly for `_listenTask`, guarded `App.xaml.cs` `Dispatcher.Invoke` against shutdown, and updated `WinRtRfcommTransport` to recreate `StreamSocket` on fallback retry, observe faulted timed-out tasks, make `IsOpen` volatile, and synchronize `CloseAsync` with `_writeLock`.
+  - Added `MaxSummaryLength` truncation (`500` chars) and `RedactMacAddresses()` helper in `ProtocolDiagnosticsLog`.
+
+### Docs
+- Corrected `[1.1.4]` changelog note to reflect that `packaging/linux/deb/control.in` intentionally omits explicit `libicu*` dependencies so `libwebkit2gtk` pulls each distro's matching ICU library across Ubuntu 22.04–26.04+.
+
+---
+
 ## [1.1.5] — 2026-12-21
 
 Hotfix addressing **Nothing Ear (a)** / Noise Control Panel UI responsiveness ([#1](https://github.com/MR-1124/Nothing-Ear-PC/issues/1)).
@@ -42,7 +168,7 @@ Cross-platform **Linux Edition** launch alongside Windows stability, theming, an
   - Animated mutable brushes prior to inserting into the `ResourceDictionary`, disabled animations when the flyout is hidden (`animate && IsVisible`), replaced hardcoded Quick Settings icon backgrounds with `{DynamicResource FlyoutBtnBgBrush}`, and re-applied live state on theme switches.
 - **Linux BlueZ RFCOMM, Theme & VM Compatibility Fixes**:
   - Fixed `Operation not supported for AutoConnect Connection` on BlueZ kernels/distros (including Arch / EndeavourOS and Ubuntu) by connecting with explicit RFCOMM / SDP probing rather than unsupported `AutoConnect` flags.
-  - Fixed Ubuntu 25.x / 26.x `.deb` dependency compatibility by allowing `libicu78 | libicu74 | libicu76 | libicu72 | libicu70`.
+  - Fixed Ubuntu 25.x / 26.x `.deb` dependency compatibility by omitting hardcoded `libicu*` entries in `packaging/linux/deb/control.in` so `libwebkit2gtk-4.1-0 | libwebkit2gtk-4.0-37` pulls each distro's matching ICU package.
   - Fixed Light/Dark contrast visibility issues in the Linux desktop shell, HeaderBar pills, flyout controls, Linux Bluetooth Settings prompt wording, and WebKitGTK hardware hover / VM rendering glitches.
 
 ### Changed

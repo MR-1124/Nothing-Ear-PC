@@ -476,6 +476,37 @@ internal static class LinuxGtkInterop
     public static extern void gtk_text_buffer_set_text(IntPtr buffer, [MarshalAs(UnmanagedType.LPUTF8Str)] string text, int len);
 
     [DllImport(GtkLib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr gtk_switch_new();
+
+    [DllImport(GtkLib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void gtk_switch_set_active(IntPtr sw, [MarshalAs(UnmanagedType.I1)] bool isActive);
+
+    [DllImport(GtkLib, CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool gtk_switch_get_active(IntPtr sw);
+
+    [DllImport(GtkLib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr gtk_combo_box_text_new();
+
+    [DllImport(GtkLib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void gtk_combo_box_text_append(
+        IntPtr comboBox,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string id,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string text);
+
+    [DllImport(GtkLib, CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool gtk_combo_box_set_active_id(
+        IntPtr comboBox,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string activeId);
+
+    [DllImport(GtkLib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr gtk_combo_box_get_active_id(IntPtr comboBox);
+
+    [DllImport(GtkLib, CallingConvention = CallingConvention.Cdecl)]
+    public static extern void gtk_list_box_insert(IntPtr listBox, IntPtr child, int position);
+
+    [DllImport(GtkLib, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr gtk_clipboard_get(IntPtr selection);
 
     [DllImport(GtkLib, CallingConvention = CallingConvention.Cdecl)]
