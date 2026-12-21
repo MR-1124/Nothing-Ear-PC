@@ -146,7 +146,7 @@ jobs:
       contents: write
     steps:
       - name: Download packaged Linux artifacts
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: nothing-ear-pc-linux-packages
           path: dist/linux/
