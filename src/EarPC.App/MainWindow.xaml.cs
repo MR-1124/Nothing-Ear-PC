@@ -352,6 +352,10 @@ public partial class MainWindow : Window
                     OpenSettingsDialog();
                     break;
 
+                case "webDiagnostic":
+                    RecordWebDiagnostic(doc.RootElement);
+                    break;
+
                 case "deviceRecognized":
                     HandleDeviceRecognized(doc.RootElement);
                     break;
@@ -406,6 +410,22 @@ public partial class MainWindow : Window
                 Debug.WriteLine($"WebMessage parse error: {ex.Message}");
             }
         }
+    }
+
+    private void RecordWebDiagnostic(JsonElement root)
+    {
+        string level = root.TryGetProperty("level", out JsonElement lvlEl) ? lvlEl.GetString() ?? "info" : "info";
+        string source = root.TryGetProperty("source", out JsonElement srcEl) ? srcEl.GetString() ?? "web" : "web";
+        string message = root.TryGetProperty("message", out JsonElement msgEl) ? msgEl.GetString() ?? "" : "";
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        string tag = level.Equals("error", StringComparison.OrdinalIgnoreCase)
+            ? "WEB-ERR"
+            : level.Equals("warn", StringComparison.OrdinalIgnoreCase) ? "WEB-WARN" : "WEB";
+        _diagnostics.Record(tag, source, message);
     }
 
     private void UpdateLiveDeviceStatus(JsonElement payload)

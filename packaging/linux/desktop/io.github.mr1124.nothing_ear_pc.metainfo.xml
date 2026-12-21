@@ -26,6 +26,11 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="1.1.5" date="2026-12-21">
+      <description>
+        <p>Fixes unresponsive Noise Control panel UI by pre-hydrating device config specs before firmware reply, guarding setANC against unhydrated modelSpecs, normalizing inline ANC SVG fill styles for WebKitGTK/WebView2 compatibility, and forwarding WebView diagnostics into the Diagnostics Log.</p>
+      </description>
+    </release>
     <release version="1.1.4" date="2026-12-04">
       <description>
         <p>Unified Windows and Linux v1.1.4 builds, displaying app version across window headers, Settings, Diagnostics, and Web UI, and fixing Windows WPF tray flyout frozen-brush contrast issues when toggling between Light and Dark themes.</p>

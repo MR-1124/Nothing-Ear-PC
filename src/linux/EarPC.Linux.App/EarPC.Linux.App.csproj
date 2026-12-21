@@ -8,7 +8,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>EarPC.Linux.App</RootNamespace>
     <AssemblyName>NothingEarPC</AssemblyName>
-    <Version>1.1.4</Version>
+    <Version>1.1.5</Version>
     <Product>Nothing Ear (PC)</Product>
     <Authors>MR-1124</Authors>
     <Company>MR-1124</Company>

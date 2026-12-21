@@ -172,7 +172,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-linux-release.ps1
 ## 💬 Links, Release History & Issue Reporting
 
 - **Release Notes & Changelog**: [CHANGELOG.md](CHANGELOG.md)
-- **Found a Bug or Device Issue?**: [Report an Issue on GitHub](https://github.com/MR-1124/Nothing-Ear-PC/issues/new) — please include your OS/distro, app version (`v1.1.4`), earbuds/headphone model, and recent lines from **Settings → Diagnostics Log**.
+- **Found a Bug or Device Issue?**: [Report an Issue on GitHub](https://github.com/MR-1124/Nothing-Ear-PC/issues/new) — please include your OS/distro, app version (`v1.1.5`), earbuds/headphone model, and recent lines from **Settings → Diagnostics Log**.
 - **Support Development**: [Buy Me a Coffee](https://buymeacoffee.com/mr1124)
 
 ---

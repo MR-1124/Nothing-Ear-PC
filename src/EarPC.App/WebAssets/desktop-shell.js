@@ -444,10 +444,279 @@
         }
     }
 
+    const seenDiagnostics = new Set();
+    let prehydratePromise = null;
+    let lastAncConfigLogKey = "";
+
+    function reportWebDiagnostic(level, source, message) {
+        const cleanMsg = String(message || "").replace(/\s+/g, " ").trim().slice(0, 400);
+        if (!cleanMsg) {
+            return;
+        }
+        const key = `${level}|${source}|${cleanMsg}`;
+        if (seenDiagnostics.has(key) || seenDiagnostics.size >= 64) {
+            return;
+        }
+        seenDiagnostics.add(key);
+        postToHost({
+            type: "webDiagnostic",
+            level: level || "info",
+            source: source || "web",
+            message: cleanMsg
+        });
+    }
+
+    function installGlobalErrorDiagnostics() {
+        if (window.__earErrorDiagInstalled) {
+            return;
+        }
+        window.__earErrorDiagInstalled = true;
+        window.addEventListener("error", (event) => {
+            const loc = event.filename ? ` @${event.filename}:${event.lineno || 0}` : "";
+            reportWebDiagnostic("error", "js-error", `${event.message || "Unhandled script error"}${loc}`);
+        });
+        window.addEventListener("unhandledrejection", (event) => {
+            const reason = event.reason && (event.reason.message || String(event.reason)) || "Unhandled promise rejection";
+            reportWebDiagnostic("error", "js-reject", reason);
+        });
+    }
+
+    function normalizeAncIconInlineStyles() {
+        const ids = ["ANC_on", "trans_on", "anc_off"];
+        ids.forEach((id) => {
+            const el = document.getElementById(id);
+            if (!el) {
+                return;
+            }
+            if (el.style.getPropertyPriority("fill") === "important") {
+                const currentFill = el.style.getPropertyValue("fill").trim() || "white";
+                el.style.setProperty("fill", currentFill, "");
+            }
+        });
+    }
+
+    function replayLastAncState() {
+        if (typeof ancSupported !== "function" || !ancSupported() || typeof setANCStatus !== "function") {
+            return;
+        }
+        const mode = typeof lastAncMode !== "undefined" ? lastAncMode : null;
+        if (!mode) {
+            return;
+        }
+        const strength = typeof lastAncStrength !== "undefined" ? lastAncStrength : 1;
+        if (mode === "off") {
+            setANCStatus(1);
+        } else if (mode === "transparency") {
+            setANCStatus(2);
+        } else if (mode === "on") {
+            const code = ({ 1: 4, 2: 5, 3: 3, 4: 6 }[strength]) || 4;
+            setANCStatus(code);
+        }
+        normalizeAncIconInlineStyles();
+    }
+
+    function isModelSpecsUnhydrated() {
+        if (typeof modelSpecs === "undefined" || modelSpecs === null || typeof modelSpecs === "string") {
+            return true;
+        }
+        return typeof modelSpecs === "object" && Object.keys(modelSpecs).length === 0;
+    }
+
+    function parseStoredModel() {
+        try {
+            const raw = localStorage.getItem("model");
+            if (!raw) {
+                return null;
+            }
+            const parsed = JSON.parse(raw);
+            return parsed && typeof parsed === "object" ? parsed : null;
+        } catch (err) {
+            reportWebDiagnostic("warn", "config", `Failed to parse stored model: ${err.message || err}`);
+            return null;
+        }
+    }
+
+    function prehydrateModelSpecs() {
+        if (!document.getElementById("prod_name")) {
+            return Promise.resolve(false);
+        }
+        if (!isModelSpecsUnhydrated()) {
+            return Promise.resolve(true);
+        }
+        if (prehydratePromise) {
+            return prehydratePromise;
+        }
+
+        const stored = parseStoredModel();
+        if (!stored || !stored.base) {
+            return Promise.resolve(false);
+        }
+
+        const baseId = String(stored.base).trim();
+        const configId = String(stored.altBase || stored.base).trim();
+
+        prehydratePromise = (async () => {
+            try {
+                let jsonData = window.__earCachedConfigJson;
+                if (!Array.isArray(jsonData)) {
+                    const response = await fetch("/js/ear_config_file.json");
+                    if (!response.ok) {
+                        reportWebDiagnostic("error", "config", `ear_config_file.json HTTP ${response.status}`);
+                        return false;
+                    }
+                    jsonData = await response.json();
+                    if (!Array.isArray(jsonData)) {
+                        reportWebDiagnostic("error", "config", "ear_config_file.json invalid format (expected array)");
+                        return false;
+                    }
+                    window.__earCachedConfigJson = jsonData;
+                }
+
+                let entry = jsonData.find((c) => c && c.id === configId);
+                let matchedId = configId;
+                if (!entry && configId !== baseId) {
+                    entry = jsonData.find((c) => c && c.id === baseId);
+                    matchedId = baseId;
+                }
+                if (!entry || !Array.isArray(entry.configs) || entry.configs.length === 0) {
+                    reportWebDiagnostic("warn", "config", `No config entry for ${configId} / ${baseId}`);
+                    return false;
+                }
+
+                const configs = entry.configs;
+                let selectedConfig = null;
+                if (configs.length === 1) {
+                    selectedConfig = configs[0];
+                } else {
+                    const firstAnc = configs[0] ? configs[0].ancLevel : undefined;
+                    const allSameAnc = configs.every((c) => (c ? c.ancLevel : undefined) === firstAnc);
+                    if (allSameAnc) {
+                        selectedConfig = configs[0];
+                    } else if (typeof firmwareVersion !== "undefined" && firmwareVersion && typeof VersionUtils !== "undefined") {
+                        selectedConfig = configs.find((c) =>
+                            VersionUtils.isInVersion(firmwareVersion, c.minFirmware, c.maxFirmware)) || null;
+                    }
+                }
+
+                if (!selectedConfig) {
+                    reportWebDiagnostic("info", "config", `Deferred multi-config hydration for ${matchedId} until firmware arrives`);
+                    return false;
+                }
+
+                if (isModelSpecsUnhydrated() && typeof modelSpecs !== "undefined") {
+                    window.__earPrehydratedSpecs = selectedConfig;
+                    window.__earPrehydratedId = matchedId;
+                    modelSpecs = selectedConfig;
+                    const logKey = `${matchedId}:${selectedConfig.ancLevel}`;
+                    if (lastAncConfigLogKey !== logKey) {
+                        lastAncConfigLogKey = logKey;
+                        reportWebDiagnostic("info", "config", `Pre-hydrated ${matchedId} (ancLevel=${selectedConfig.ancLevel})`);
+                    }
+                }
+                replayLastAncState();
+                return true;
+            } catch (err) {
+                reportWebDiagnostic("error", "config", `Pre-hydrate failed for ${configId}: ${err.message || err}`);
+                return false;
+            } finally {
+                prehydratePromise = null;
+            }
+        })();
+
+        return prehydratePromise;
+    }
+
+    function installAncGuards() {
+        if (!document.getElementById("anc_widget_container")) {
+            return;
+        }
+        normalizeAncIconInlineStyles();
+
+        if (typeof window.setModelBase === "function" && !window.setModelBase.__earWrapped) {
+            const origSetModelBase = window.setModelBase;
+            const wrappedSetModelBase = function () {
+                const result = origSetModelBase.apply(this, arguments);
+                if (isModelSpecsUnhydrated()) {
+                    if (window.__earPrehydratedSpecs && typeof modelSpecs !== "undefined") {
+                        modelSpecs = window.__earPrehydratedSpecs;
+                        replayLastAncState();
+                    } else {
+                        prehydrateModelSpecs();
+                    }
+                }
+                return result;
+            };
+            wrappedSetModelBase.__earWrapped = true;
+            window.setModelBase = wrappedSetModelBase;
+        }
+
+        if (typeof window.setANC === "function" && !window.setANC.__earWrapped) {
+            const origSetANC = window.setANC;
+            const wrappedSetANC = function (typeANC) {
+                const supported = typeof ancSupported === "function" && ancSupported();
+                if (!supported) {
+                    reportWebDiagnostic("warn", "anc", `setANC(${typeANC}) waited: modelSpecs type=${typeof modelSpecs}`);
+                    prehydrateModelSpecs().then((ok) => {
+                        if (ok && typeof ancSupported === "function" && ancSupported()) {
+                            origSetANC.call(this, typeANC);
+                            normalizeAncIconInlineStyles();
+                            emitLiveStatus();
+                        } else {
+                            reportWebDiagnostic("warn", "anc", `setANC(${typeANC}) ignored: ANC unsupported or config missing`);
+                        }
+                    });
+                    return;
+                }
+                const result = origSetANC.apply(this, arguments);
+                normalizeAncIconInlineStyles();
+                emitLiveStatus();
+                return result;
+            };
+            wrappedSetANC.__earWrapped = true;
+            window.setANC = wrappedSetANC;
+        }
+
+        if (typeof window.readANC === "function" && !window.readANC.__earWrapped) {
+            const origReadANC = window.readANC;
+            const wrappedReadANC = function (payload) {
+                const result = origReadANC.apply(this, arguments);
+                if (typeof ancSupported === "function" && ancSupported()) {
+                    normalizeAncIconInlineStyles();
+                } else {
+                    prehydrateModelSpecs().then((ok) => {
+                        if (ok) {
+                            replayLastAncState();
+                            emitLiveStatus();
+                        }
+                    });
+                }
+                return result;
+            };
+            wrappedReadANC.__earWrapped = true;
+            window.readANC = wrappedReadANC;
+            if (typeof FRAME_HANDLERS === "object" && FRAME_HANDLERS) {
+                FRAME_HANDLERS[0xC01E] = wrappedReadANC;
+                FRAME_HANDLERS[0xE003] = wrappedReadANC;
+            }
+        }
+
+        if (typeof window.setANCStatus === "function" && !window.setANCStatus.__earWrapped) {
+            const origSetANCStatus = window.setANCStatus;
+            const wrappedSetANCStatus = function () {
+                const result = origSetANCStatus.apply(this, arguments);
+                normalizeAncIconInlineStyles();
+                return result;
+            };
+            wrappedSetANCStatus.__earWrapped = true;
+            window.setANCStatus = wrappedSetANCStatus;
+        }
+    }
+
     function applyTheme(theme) {
         const normalized = theme === "light" ? "light" : "dark";
         window.__earInitialTheme = normalized;
         document.documentElement.dataset.theme = normalized;
+        normalizeAncIconInlineStyles();
 
         // Sync active carousel selector dot color with active theme
         const activeDotColor = normalized === "light" ? "#18181b" : "#ffffff";
@@ -632,11 +901,18 @@
     };
 
     function attachDeviceObservers() {
+        installGlobalErrorDiagnostics();
         if (window.__earInitialTheme) {
             applyTheme(window.__earInitialTheme);
         }
         installFixedCarouselSwitchPage();
+        installAncGuards();
         applyBrandingFooter();
+        prehydrateModelSpecs().then((ok) => {
+            if (ok) {
+                emitLiveStatus();
+            }
+        });
         emitLiveStatus();
 
         const prodEl = document.getElementById("prod_name");

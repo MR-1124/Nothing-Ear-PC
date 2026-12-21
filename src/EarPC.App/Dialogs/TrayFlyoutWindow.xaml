@@ -326,7 +326,7 @@
                             <TextBlock Text="&#x2665;" FontSize="10.5" Foreground="#D71921" VerticalAlignment="Center" />
                             <TextBlock Text=" by " FontSize="10.5" Foreground="{DynamicResource FlyoutTextMutedBrush}" VerticalAlignment="Center" />
                             <TextBlock x:Name="FlyoutCreditAuthorText" Text="MR-1124" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource FlyoutTextPrimaryBrush}" VerticalAlignment="Center" />
-                            <TextBlock x:Name="FlyoutVersionText" Text=" · v1.1.4" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource FlyoutTextMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="FlyoutVersionText" Text=" · v1.1.5" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource FlyoutTextMutedBrush}" VerticalAlignment="Center" />
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -522,7 +522,7 @@
                             <TextBlock x:Name="QsFirmwareText" Text="—" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource FlyoutTextSecondaryBrush}" HorizontalAlignment="Right" />
                         </Grid>
                         <Grid>
-                            <TextBlock x:Name="QsAppVersionText" Text="App version 1.1.4" FontSize="11" Foreground="{DynamicResource FlyoutTextMutedBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            <TextBlock x:Name="QsAppVersionText" Text="App version 1.1.5" FontSize="11" Foreground="{DynamicResource FlyoutTextMutedBrush}" HorizontalAlignment="Left" VerticalAlignment="Center" />
                             <Button HorizontalAlignment="Right" Cursor="Hand" Click="OpenMainApp_Click">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">

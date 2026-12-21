@@ -44,7 +44,7 @@ public static class LinuxDesktopBridgeHelpers
     public static string GetAppVersion()
     {
         var ver = typeof(LinuxDesktopBridgeHelpers).Assembly.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.1.4";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.1.5";
     }
 
     public static string BuildStartupBootstrapScript(

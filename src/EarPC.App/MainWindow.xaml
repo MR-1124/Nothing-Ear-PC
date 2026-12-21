@@ -95,7 +95,7 @@
                                 Margin="6,0,0,0"
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="VersionBadgeText"
-                                       Text="v1.1.4"
+                                       Text="v1.1.5"
                                        FontFamily="Consolas"
                                        FontSize="10"
                                        FontWeight="SemiBold"

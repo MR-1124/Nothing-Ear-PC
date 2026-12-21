@@ -6,6 +6,22 @@ If you run into any bugs, device connection failures, or UI issues, please [open
 
 ---
 
+## [1.1.5] — 2026-12-21
+
+Hotfix addressing **Nothing Ear (a)** / Noise Control Panel UI responsiveness ([#1](https://github.com/MR-1124/Nothing-Ear-PC/issues/1)).
+
+### Fixed
+- **Noise Control Panel UI Responsiveness (`desktop-shell.js`)**:
+  - Pre-hydrated `modelSpecs` from `/js/ear_config_file.json` on `MainControl_*` load (and guarded `setModelBase()` so it doesn't revert `modelSpecs` back to a raw JSON string), enabling `ancSupported()` and ANC controls immediately without blocking solely on `readFirmware()`. Multi-config models with differing `ancLevel` (`B157` ear (stick)) remain safely deferred until firmware version is known.
+  - Guarded `setANC()` when `modelSpecs` is unhydrated so clicks await hydration instead of silently transmitting stale `ANC_type = 1` (Transparency), and wrapped `readANC` (`0xC01E` / `0xE003`) to replay queued ANC state once config loads.
+  - Normalized inline `!important` fill styles on `#ANC_on`, `#trans_on`, and `#anc_off` for reliable Dark/Light contrast across WebKitGTK and WebView2.
+
+### Added
+- **WebView Diagnostics Forwarding (`Windows` & `Linux`)**: Forwarded JS errors, unhandled rejections, config fetch failures, and pre-hydration status (`WEB` / `WEB-WARN` / `WEB-ERR`) into **Settings → Diagnostics Log**.
+- **Stricter Linux Mock-BT Verification**: `--mock-bt-test` now asserts live ANC DOM updates (`ancSupportedNow`, `#selector` offset, icon fill priority, and active strength dot height) alongside SPP command bytes.
+
+---
+
 ## [1.1.4] — 2026-12-04
 
 Cross-platform **Linux Edition** launch alongside Windows stability, theming, and version-visibility updates across both platforms.

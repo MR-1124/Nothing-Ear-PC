@@ -110,7 +110,7 @@ internal static class AppThemeService
     public static string GetAppVersion()
     {
         Version? ver = typeof(AppThemeService).Assembly.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.1.4";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "1.1.5";
     }
 
     public static void AnimateBrush(SolidColorBrush brush, Color targetColor, bool animate)

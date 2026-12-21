@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${EARPC_VERSION:-1.1.4}"
+VERSION="${EARPC_VERSION:-1.1.5}"
 SKIP_TESTS="${SKIP_TESTS:-0}"
 ARCH_ARG="${1:-auto}"
 

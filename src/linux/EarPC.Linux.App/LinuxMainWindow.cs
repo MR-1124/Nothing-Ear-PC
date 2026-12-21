@@ -781,6 +781,9 @@ internal sealed class LinuxMainWindow
                 case "openDiagnostics":
                     ShowDiagnosticsInfo();
                     break;
+                case "webDiagnostic":
+                    RecordWebDiagnostic(doc.RootElement);
+                    break;
                 case "deviceRecognized":
                     HandleDeviceRecognized(doc.RootElement);
                     break;
@@ -866,6 +869,26 @@ internal sealed class LinuxMainWindow
 
         var rememberedJson = JsonSerializer.Serialize(_settings.RememberedDevices);
         EvaluateJavaScript($"window.__earRememberedDevices = {rememberedJson};");
+    }
+
+    private void RecordWebDiagnostic(JsonElement root)
+    {
+        var level = root.TryGetProperty("level", out var lvlEl) ? lvlEl.GetString() ?? "info" : "info";
+        var source = root.TryGetProperty("source", out var srcEl) ? srcEl.GetString() ?? "web" : "web";
+        var message = root.TryGetProperty("message", out var msgEl) ? msgEl.GetString() ?? "" : "";
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        var tag = level.Equals("error", StringComparison.OrdinalIgnoreCase)
+            ? "WEB-ERR"
+            : level.Equals("warn", StringComparison.OrdinalIgnoreCase) ? "WEB-WARN" : "WEB";
+        _diagnostics.Record(tag, source, message);
+        if (_debugMode)
+        {
+            Console.Error.WriteLine($"[EarPC Linux {tag}] ({source}) {message}");
+        }
     }
 
     private void UpdateLiveDeviceStatus(JsonElement payload)
@@ -1011,6 +1034,12 @@ internal sealed class LinuxMainWindow
                         const op3 = p3 ? parseFloat(window.getComputedStyle(p3).opacity || '0') : -1;
                         const themeVal = document.documentElement.dataset.theme || '';
                         const hasCredit = !!document.getElementById('mr1124_credit_line');
+                        const ancSupportedNow = typeof ancSupported === 'function' ? !!ancSupported() : false;
+                        const ancSelectorMl = document.getElementById('selector')?.style?.marginLeft || '';
+                        const ancOnEl = document.getElementById('ANC_on');
+                        const ancOnFill = ancOnEl ? window.getComputedStyle(ancOnEl).fill : '';
+                        const ancOnPriority = ancOnEl ? ancOnEl.style.getPropertyPriority('fill') : '';
+                        const stage1Height = document.getElementById('stage_one_button')?.style?.height || '';
                         window.chrome?.webview?.postMessage({
                           type: 'mockBtVerified',
                           firmware: fw,
@@ -1024,7 +1053,12 @@ internal sealed class LinuxMainWindow
                           inlineOp1: p1 ? p1.style.opacity : '',
                           inlineOp3: p3 ? p3.style.opacity : '',
                           themeVal,
-                          hasCredit
+                          hasCredit,
+                          ancSupportedNow,
+                          ancSelectorMl,
+                          ancOnFill,
+                          ancOnPriority,
+                          stage1Height
                         });
                       }, 850);
                     }
@@ -1055,10 +1089,20 @@ internal sealed class LinuxMainWindow
         var inlineOp3 = payload.TryGetProperty("inlineOp3", out var io3El) ? io3El.GetString() ?? "" : "";
         var themeVal = payload.TryGetProperty("themeVal", out var thEl) ? thEl.GetString() ?? "" : "";
         var hasCredit = payload.TryGetProperty("hasCredit", out var crEl) && crEl.GetBoolean();
+        var ancSupportedNow = payload.TryGetProperty("ancSupportedNow", out var asEl) && asEl.GetBoolean();
+        var ancSelectorMl = payload.TryGetProperty("ancSelectorMl", out var mlEl) ? mlEl.GetString() ?? "" : "";
+        var ancOnFill = payload.TryGetProperty("ancOnFill", out var afEl) ? afEl.GetString() ?? "" : "";
+        var ancOnPriority = payload.TryGetProperty("ancOnPriority", out var apEl) ? apEl.GetString() ?? "" : "";
+        var stage1Height = payload.TryGetProperty("stage1Height", out var s1El) ? s1El.GetString() ?? "" : "";
 
         var hasEqSet = _mockTransport?.ReceivedSppCommands.Any(c => c.Command == 0xF010 && c.Payload.Length > 0 && c.Payload[0] == 3) == true;
         var hasAncSet = _mockTransport?.ReceivedSppCommands.Any(c => c.Command == 0xF00F) == true;
         var hasAncHighSet = _mockTransport?.ReceivedSppCommands.Any(c => c.Command == 0xF00F && c.Payload.Length >= 2 && c.Payload[0] == 0x01 && c.Payload[1] == 0x01) == true;
+        var hasAncDom = ancSupportedNow &&
+                        ancSelectorMl == "16px" &&
+                        ancOnPriority != "important" &&
+                        !string.IsNullOrWhiteSpace(ancOnFill) &&
+                        stage1Height.Contains("0.75rem", StringComparison.OrdinalIgnoreCase);
         var hasCleanCarousel = carouselPage == 2 &&
                                (op1 < 0.05 || inlineOp1 == "0") &&
                                op2 < 0.05 &&
@@ -1074,10 +1118,10 @@ internal sealed class LinuxMainWindow
                              _latestFlyoutState.Anc.Strength == "high";
 
         Console.WriteLine(
-            $"[EarPC Linux MockBT] prod='{prodName}' fw={fw} batL='{batL}' batR='{batR}' eq={hasEqSet} anc={hasAncSet} ancHigh={hasAncHighSet} carousel=({op1:F2},{op2:F2},{op3:F2}) page={carouselPage} inline=({inlineOp1},{inlineOp3}) theme={themeVal} credit={hasCredit} flyout={hasFlyoutState}");
+            $"[EarPC Linux MockBT] prod='{prodName}' fw={fw} batL='{batL}' batR='{batR}' eq={hasEqSet} anc={hasAncSet} ancHigh={hasAncHighSet} ancDom={hasAncDom}(ml='{ancSelectorMl}',fill='{ancOnFill}',prio='{ancOnPriority}',dot='{stage1Height}') carousel=({op1:F2},{op2:F2},{op3:F2}) page={carouselPage} inline=({inlineOp1},{inlineOp3}) theme={themeVal} credit={hasCredit} flyout={hasFlyoutState}");
 
         if (fw != "1.0.1.54" || !batL.Contains("85", StringComparison.Ordinal) || !batR.Contains("90", StringComparison.Ordinal) ||
-            !hasEqSet || !hasAncSet || !hasAncHighSet || !hasCleanCarousel || !hasThemeAndCredit || !hasFlyoutState)
+            !hasEqSet || !hasAncSet || !hasAncHighSet || !hasAncDom || !hasCleanCarousel || !hasThemeAndCredit || !hasFlyoutState)
         {
             Console.Error.WriteLine("[EarPC Linux MockBT] Verification assertion failed.");
             _exitCode = 1;

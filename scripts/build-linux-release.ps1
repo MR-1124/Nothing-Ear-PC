@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [switch]$SkipTests,
-    [string]$Version = "1.1.4",
+    [string]$Version = "1.1.5",
     [string[]]$Rids = @("linux-x64", "linux-arm64")
 )
 

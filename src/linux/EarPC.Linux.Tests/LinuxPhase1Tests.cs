@@ -112,7 +112,7 @@ public sealed class LinuxPhase1Tests
         Assert.Contains("AA:BB:CC:DD:EE:FF", bootstrap, StringComparison.Ordinal);
         Assert.Contains("window.__earAppVersion = \"", bootstrap, StringComparison.Ordinal);
         Assert.Contains("window.__earPlatform = \"linux\";", bootstrap, StringComparison.Ordinal);
-        Assert.Equal("1.1.4", LinuxDesktopBridgeHelpers.GetAppVersion());
+        Assert.Equal("1.1.5", LinuxDesktopBridgeHelpers.GetAppVersion());
 
         Assert.Equal("dark", LinuxDesktopBridgeHelpers.NormalizeTheme(null));
         Assert.Equal("dark", LinuxDesktopBridgeHelpers.NormalizeTheme("invalid"));
