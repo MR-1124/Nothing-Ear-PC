@@ -132,7 +132,7 @@ jobs:
           sha256sum -c SHA256SUMS.txt
 
       - name: Upload dist/linux release artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: nothing-ear-pc-linux-packages
           path: dist/linux/
