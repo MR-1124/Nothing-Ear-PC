@@ -22,7 +22,10 @@ public sealed record FlyoutBatteryState(
     [property: JsonPropertyName("left")] int? Left,
     [property: JsonPropertyName("right")] int? Right,
     [property: JsonPropertyName("caseLevel")] int? CaseLevel,
-    [property: JsonPropertyName("stereo")] int? Stereo);
+    [property: JsonPropertyName("stereo")] int? Stereo,
+    // Filled in by CaseBatteryMemory while the earbuds do not report the case; the time is in Unix milliseconds.
+    [property: JsonPropertyName("lastCaseLevel")] int? LastCaseLevel = null,
+    [property: JsonPropertyName("lastCaseSeen")] long? LastCaseSeen = null);
 
 public sealed record FlyoutAncState(
     [property: JsonPropertyName("supported")] bool Supported,
@@ -58,7 +61,9 @@ public sealed record FlyoutQuickSettingsState(
 
 public sealed record FlyoutEqualizerState(
     [property: JsonPropertyName("supported")] bool Supported,
-    [property: JsonPropertyName("modes")] IReadOnlyList<FlyoutEqMode> Modes);
+    [property: JsonPropertyName("modes")] IReadOnlyList<FlyoutEqMode> Modes,
+    [property: JsonPropertyName("advancedIndex")] int? AdvancedIndex = null,
+    [property: JsonPropertyName("advancedBands")] IReadOnlyList<EqBand>? AdvancedBands = null);
 
 public sealed record FlyoutState(
     [property: JsonPropertyName("isConnected")] bool IsConnected,
@@ -69,7 +74,9 @@ public sealed record FlyoutState(
     [property: JsonPropertyName("anc")] FlyoutAncState Anc,
     [property: JsonPropertyName("bass")] FlyoutBassState Bass,
     [property: JsonPropertyName("quickSettings")] FlyoutQuickSettingsState QuickSettings,
-    [property: JsonPropertyName("equalizer")] FlyoutEqualizerState Equalizer)
+    [property: JsonPropertyName("equalizer")] FlyoutEqualizerState Equalizer,
+    // Filled in by ShortDropMemory; the name and battery are then the last known ones.
+    [property: JsonPropertyName("isReconnecting")] bool IsReconnecting = false)
 {
     public static FlyoutState Disconnected { get; } = new(
         IsConnected: false,

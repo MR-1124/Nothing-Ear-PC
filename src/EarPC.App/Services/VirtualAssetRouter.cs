@@ -1,4 +1,5 @@
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 using EarPC.Bluetooth;
@@ -14,9 +15,10 @@ public sealed record VirtualAssetResponse(
 /// <summary>
 /// Serves embedded ear-web assets and desktop UI overrides under https://ear.local/.
 /// </summary>
-public sealed class VirtualAssetRouter
+public sealed class VirtualAssetRouter : IDisposable
 {
     private const string EarWebPrefix = "ear-web/";
+    private const string EarWebArchiveName = "ear-web.zip";
     private const string DesktopUiPrefix = "desktop-ui/";
 
     private static readonly byte[] ServiceWorkerNoOpBytes = Encoding.UTF8.GetBytes(
@@ -47,14 +49,33 @@ public sealed class VirtualAssetRouter
 
     private readonly Assembly _assembly;
     private readonly Dictionary<string, string> _resourceMap;
+    private readonly Dictionary<string, ZipArchiveEntry> _archiveMap;
+    private readonly HashSet<string> _indexedPaths;
+    private readonly object _zipLock = new();
+    private readonly ZipArchive? _archive;
+    private bool _disposed;
 
     public VirtualAssetRouter(Assembly? resourceAssembly = null)
     {
         _assembly = resourceAssembly ?? typeof(VirtualAssetRouter).Assembly;
-        _resourceMap = BuildResourceIndex(_assembly);
+        (_resourceMap, _archive, _archiveMap, _indexedPaths) = BuildResourceIndex(_assembly);
     }
 
-    public IReadOnlyCollection<string> IndexedPaths => _resourceMap.Keys;
+    public void Dispose()
+    {
+        lock (_zipLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _archive?.Dispose();
+        }
+    }
+
+    public IReadOnlyCollection<string> IndexedPaths => _indexedPaths;
 
     public bool TryResolve(string requestUri, out VirtualAssetResponse response)
     {
@@ -84,22 +105,19 @@ public sealed class VirtualAssetRouter
         }
 
         string mappedPath = MapRouteToAssetPath(normalizedPath);
-        if (!_resourceMap.TryGetValue(mappedPath, out string? manifestName))
+        byte[]? bytes = ReadAssetBytes(mappedPath);
+        if (bytes is null)
         {
-            response = new VirtualAssetResponse(404, "Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes($"Not found: /{mappedPath}"));
+            if (!_indexedPaths.Contains(mappedPath))
+            {
+                response = new VirtualAssetResponse(404, "Not Found", "text/plain; charset=utf-8", Encoding.UTF8.GetBytes($"Not found: /{mappedPath}"));
+            }
+            else
+            {
+                response = new VirtualAssetResponse(500, "Internal Server Error", "text/plain; charset=utf-8", "Missing embedded resource stream"u8.ToArray());
+            }
             return true;
         }
-
-        using Stream? stream = _assembly.GetManifestResourceStream(manifestName);
-        if (stream is null)
-        {
-            response = new VirtualAssetResponse(500, "Internal Server Error", "text/plain; charset=utf-8", "Missing embedded resource stream"u8.ToArray());
-            return true;
-        }
-
-        using var ms = new MemoryStream();
-        stream.CopyTo(ms);
-        byte[] bytes = ms.ToArray();
 
         if (ShouldEnhanceDevicePageHtml(mappedPath))
         {
@@ -182,12 +200,76 @@ public sealed class VirtualAssetRouter
         return Encoding.UTF8.GetBytes(html);
     }
 
-    private static Dictionary<string, string> BuildResourceIndex(Assembly assembly)
+    private byte[]? ReadAssetBytes(string mappedPath)
+    {
+        if (_resourceMap.TryGetValue(mappedPath, out string? manifestName))
+        {
+            using Stream? stream = _assembly.GetManifestResourceStream(manifestName);
+            if (stream is null)
+            {
+                return null;
+            }
+
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            return ms.ToArray();
+        }
+
+        if (_archive is not null && _archiveMap.TryGetValue(mappedPath, out ZipArchiveEntry? entry))
+        {
+            lock (_zipLock)
+            {
+                if (_disposed)
+                {
+                    throw new ObjectDisposedException(nameof(VirtualAssetRouter));
+                }
+
+                using Stream entryStream = entry.Open();
+                using var ms = new MemoryStream(entry.Length > 0 && entry.Length < int.MaxValue ? (int)entry.Length : 0);
+                entryStream.CopyTo(ms);
+                return ms.ToArray();
+            }
+        }
+
+        return null;
+    }
+
+    private static (Dictionary<string, string> ResourceMap, ZipArchive? Archive, Dictionary<string, ZipArchiveEntry> ArchiveMap, HashSet<string> IndexedPaths) BuildResourceIndex(Assembly assembly)
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var archiveMap = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+        var indexed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        ZipArchive? archive = null;
+
         string[] names = assembly.GetManifestResourceNames();
 
-        // First pass: index upstream ear-web/res assets
+        // First pass: index compressed ear-web.zip archive if present
+        string? archiveResourceName = names.FirstOrDefault(n =>
+            string.Equals(n, EarWebArchiveName, StringComparison.OrdinalIgnoreCase));
+        if (archiveResourceName is not null)
+        {
+            Stream? zipStream = assembly.GetManifestResourceStream(archiveResourceName);
+            if (zipStream is not null)
+            {
+                archive = new ZipArchive(zipStream, ZipArchiveMode.Read, leaveOpen: false);
+                foreach (ZipArchiveEntry entry in archive.Entries)
+                {
+                    if (string.IsNullOrEmpty(entry.Name))
+                    {
+                        continue; // directory entry
+                    }
+
+                    string key = entry.FullName.Replace('\\', '/').TrimStart('/');
+                    if (!string.IsNullOrEmpty(key))
+                    {
+                        archiveMap[key] = entry;
+                        indexed.Add(key);
+                    }
+                }
+            }
+        }
+
+        // Second pass: index legacy loose upstream ear-web/res assets
         foreach (string rawName in names)
         {
             string normalized = rawName.Replace('\\', '/');
@@ -195,10 +277,11 @@ public sealed class VirtualAssetRouter
             {
                 string key = normalized[EarWebPrefix.Length..];
                 map[key] = rawName;
+                indexed.Add(key);
             }
         }
 
-        // Second pass: desktop-ui overrides layer over ear-web assets
+        // Third pass: desktop-ui overrides always take priority over ear-web assets
         foreach (string rawName in names)
         {
             string normalized = rawName.Replace('\\', '/');
@@ -206,9 +289,10 @@ public sealed class VirtualAssetRouter
             {
                 string key = normalized[DesktopUiPrefix.Length..];
                 map[key] = rawName;
+                indexed.Add(key);
             }
         }
 
-        return map;
+        return (map, archive, archiveMap, indexed);
     }
 }

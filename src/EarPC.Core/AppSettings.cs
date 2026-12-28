@@ -10,6 +10,8 @@ public sealed class RememberedBluetoothDevice
     public string ModelBase { get; set; } = "";
     public string ModelJson { get; set; } = "";
     public DateTime LastConnectedUtc { get; set; }
+    public int? CaseLevel { get; set; }
+    public DateTime? CaseSeenUtc { get; set; }
 }
 
 public sealed class AppSettings
@@ -23,13 +25,30 @@ public sealed class AppSettings
     public bool LowBatteryAlertsEnabled { get; set; } = true;
     public int LowBatteryThreshold { get; set; } = 20;
     public bool GlobalHotkeysEnabled { get; set; } = false;
-    public string Language { get; set; } = "auto";
-    public string Theme { get; set; } = "dark";
+    public string Language { get; set; } = "en";
+    /// <summary>"system", "dark" or "light".</summary>
+    public string Theme { get; set; } = "system";
     public string? LastDeviceName { get; set; }
     public string? LastDeviceAddress { get; set; }
     public List<RememberedBluetoothDevice> RememberedDevices { get; set; } = [];
+    public bool AppProfilesEnabled { get; set; } = true;
+    public bool PersonalSoundGuardEnabled { get; set; } = true;
+    /// <summary>Last wanted personal sound profile state per headphones.</summary>
+    public Dictionary<string, bool> PersonalSoundExpected { get; set; } = [];
+    public WindowBounds? MainWindowBounds { get; set; }
+    public List<AppProfile> AppProfiles { get; set; } = [];
+    public List<EqProfile> EqProfiles { get; set; } = [];
+    public Dictionary<string, string> Hotkeys { get; set; } = [];
 
-    public bool IsLightTheme => string.Equals(Theme, "light", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Tells whether the system uses light apps; dark is used where this is not known.</summary>
+    public static Func<bool>? SystemUsesLightTheme { get; set; }
+
+    public bool FollowsSystemTheme => !string.Equals(Theme, "light", StringComparison.OrdinalIgnoreCase) &&
+                                      !string.Equals(Theme, "dark", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsLightTheme => FollowsSystemTheme
+        ? SystemUsesLightTheme?.Invoke() ?? false
+        : string.Equals(Theme, "light", StringComparison.OrdinalIgnoreCase);
 
     public RememberedBluetoothDevice? FindRememberedDevice(string? bluetoothAddress, string? deviceName = null)
     {
@@ -120,7 +139,8 @@ public static class AppSettingsStore
             string path = GetSettingsPath(env);
             if (!File.Exists(path))
             {
-                return new AppSettings();
+                // A portable copy should not register itself for autostart unless asked to.
+                return new AppSettings { StartWithWindows = !env.IsPortable };
             }
 
             try
@@ -128,6 +148,9 @@ public static class AppSettingsStore
                 string json = File.ReadAllText(path);
                 AppSettings loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
                 loaded.RememberedDevices ??= [];
+                loaded.AppProfiles ??= [];
+                loaded.EqProfiles ??= [];
+                loaded.Hotkeys ??= [];
                 return loaded;
             }
             catch

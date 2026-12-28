@@ -32,8 +32,14 @@ jobs:
             git -C ear-web checkout FETCH_HEAD
           }
 
+      - name: Optimize ear-web WebP assets
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pillow
+          python scripts/optimize-ear-web.py ear-web
+
       - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             10.0.x
@@ -74,10 +80,14 @@ jobs:
           Pop-Location
 
       - name: Upload dist/windows release artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: nothing-ear-pc-windows-packages
           path: dist/windows/
+
+      - name: Say on what this was compiled
+        shell: bash
+        run: bash scripts/print-build-system.sh "Windows x64"
 
   publish-release:
     concurrency: release-draft-${{ github.ref_name }}
@@ -85,13 +95,14 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: write
     steps:
       - name: Download packaged Windows artifacts
-        uses: actions/download-artifact@v6
-        with:
-          name: nothing-ear-pc-windows-packages
-          path: dist/windows/
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run download "$GITHUB_RUN_ID" --name nothing-ear-pc-windows-packages --dir dist/windows
 
       - name: Stage verified packages in the release draft
         env:

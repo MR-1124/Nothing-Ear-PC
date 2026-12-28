@@ -102,6 +102,11 @@ public sealed class Milestone4Tests
         Assert.True(sameResult.Success);
         Assert.False(sameResult.UpdateAvailable);
 
+        using var noReleaseClient = new HttpClient(new StubHandler(HttpStatusCode.NotFound, "{}"));
+        var noReleaseResult = await UpdateChecker.CheckForUpdateAsync("2.0.0", noReleaseClient);
+        Assert.True(noReleaseResult.Success);
+        Assert.False(noReleaseResult.UpdateAvailable);
+
         using var errorClient = new HttpClient(new StubHandler(HttpStatusCode.InternalServerError, "{}"));
         var errorResult = await UpdateChecker.CheckForUpdateAsync("2.0.0", errorClient);
         Assert.False(errorResult.Success);
@@ -116,6 +121,7 @@ public sealed class Milestone4Tests
             var log = new ProtocolDiagnosticsLog();
             log.AttachLogDirectory(tempDir, maxFileBytes: 16 * 1024, maxFiles: 2);
             log.Record("AUTH", "AA:BB:CC:DD:EE:FF", "Connected AA:BB:CC:DD:EE:FF");
+            log.Record("OPEN", "AA:BB:CC:DD:EE:FF_aeac4a03dff5498f843a34487cf133eb", "Opened");
 
             var mainLog = Path.Combine(tempDir, ProtocolDiagnosticsLog.DefaultLogFileName);
             Assert.True(File.Exists(mainLog));
@@ -140,6 +146,10 @@ public sealed class Milestone4Tests
     [Fact]
     public void LocalizationService_ResolvesLanguagesAndFallsBackToEnglish()
     {
+        // English is the default even on a Windows in another supported language.
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("cs-CZ");
+        Assert.Equal("en", LocalizationService.ResolveLanguage("auto"));
+        Assert.Equal("en", new AppSettings().Language);
         Assert.Equal("Disconnected", LocalizationService.Get("tray_disconnected", "en"));
         Assert.Equal("Desconectado", LocalizationService.Get("tray_disconnected", "es"));
         Assert.Equal("Déconnecté", LocalizationService.Get("tray_disconnected", "fr"));

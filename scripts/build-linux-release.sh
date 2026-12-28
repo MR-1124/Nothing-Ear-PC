@@ -116,6 +116,7 @@ Runtime Dependencies (system libraries):
 - GTK 3 (\`libgtk-3-0\` / \`gtk3\`)
 - WebKitGTK 4.1 (\`libwebkit2gtk-4.1-0\` / \`webkit2gtk4.1\` / \`webkit2gtk-4.1\`; fallback \`4.0\`)
 - BlueZ 5 (\`bluez\`) + \`xdg-utils\` + \`libicu\`
+- Optional: \`pactl\` (\`pulseaudio-utils\` / \`libpulse\`) for the volume slider
 EOF
   cp "icons/dark_mode.png" "${PORTABLE_STAGE}/nothing-ear-pc.png"
   cp "packaging/linux/desktop/nothing-ear-pc.desktop" "${PORTABLE_STAGE}/nothing-ear-pc.desktop"
@@ -140,7 +141,7 @@ EOF
 
     cp -a "${INST_STAGE}/." "${DEB_ROOT}/opt/nothing-ear-pc/"
     chmod 0755 "${DEB_ROOT}/opt/nothing-ear-pc/NothingEarPC"
-    ln -s /opt/nothing-ear-pc/NothingEarPC "${DEB_ROOT}/usr/bin/nothing-ear-pc"
+    ln -s ../../opt/nothing-ear-pc/NothingEarPC "${DEB_ROOT}/usr/bin/nothing-ear-pc"
     install -m 0644 "packaging/linux/desktop/nothing-ear-pc.desktop" "${DEB_ROOT}/usr/share/applications/nothing-ear-pc.desktop"
     install -m 0644 "packaging/linux/desktop/io.github.mr1124.nothing_ear_pc.metainfo.xml" "${DEB_ROOT}/usr/share/metainfo/io.github.mr1124.nothing_ear_pc.metainfo.xml"
     install -m 0644 "icons/dark_mode.png" "${DEB_ROOT}/usr/share/icons/hicolor/512x512/apps/nothing-ear-pc.png"

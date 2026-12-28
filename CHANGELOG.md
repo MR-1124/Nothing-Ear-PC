@@ -2,7 +2,86 @@
 
 All notable changes to **Nothing Ear (PC)** are documented in this file.
 
-If you run into any bugs, device connection failures, or UI issues, please [open an issue on GitHub](https://github.com/MR-1124/Nothing-Ear-PC/issues/new) with your OS/distro, app version, audio device model, and **Settings → Diagnostics Log** output.
+If you run into any bugs, device connection failures, or UI issues, please [open an issue on GitHub](https://github.com/trelowney/Nothing-Ear-PC/issues/new) with your OS/distro, app version, audio device model, and **Settings → Diagnostics Log** output.
+
+---
+
+## [2.4.0] — 2026-12-24 (trelowney fork)
+
+### Added
+- The codec is shown on Windows without the Alternative A2DP Driver too, with the bitrate and sampling rate when Windows reports them. Windows reports them when the headphones connect, so the bitrate is the agreed one and not a live measurement. Windows allows this only to administrators and to members of the group Performance Log Users; other accounts still see "Connected".
+
+### Fixed
+- When the headphones close the connection for a moment, the tray panel keeps their last known battery levels, dimmed, with "Reconnecting..." for up to 30 seconds. Before, the levels vanished at once.
+- The tray panel no longer loses the battery of the earbuds while the gesture settings are open in the app window.
+
+---
+
+## [2.3.0] — 2026-12-24 (trelowney fork)
+
+### Added
+- The tray panel has a volume slider and a mute button. They change the system volume of the headphones only, even when another sound output is the default. The slider is hidden while the headphones are not a sound output of the computer. On Linux it needs `pactl`.
+- The app remembers the battery of the case and shows how long ago it was reported, for example "80% · 2 h ago". Earbuds report the case only while at least one of them is inside it.
+
+---
+
+## [2.2.0] — 2026-12-23 (trelowney fork)
+
+Nobody has tried the Linux and macOS apps with real headphones yet. They were tested automatically with simulated ones.
+
+### Added
+- macOS app for Apple silicon and Intel, macOS 12 Monterey or later, as a DMG and a portable ZIP.
+- The Linux app has program profiles, saved EQ profiles, custom shortcuts, the personal sound guard, the Czech interface, window memory, the system theme and the update notice.
+- `--run <action>` performs any shortcut action from the command line, and `--open profiles` or `--open settings` opens that window.
+
+### Fixed
+- A program profile stayed on after its program was closed, if only this app or an empty desktop was left.
+- On Linux, quick changes could reach the headphones or the tray panel in the wrong order.
+- On Linux, a command sent at the moment the app was starting could leave the app deaf to all later commands.
+- On Linux, the selected theme and the save button in Settings were not readable.
+- The Linux packages linked to the original project instead of this one.
+
+---
+
+## [2.1.1] — 2026-12-23 (trelowney fork)
+
+### Added
+- The Windows app follows the light or dark mode of Windows by default. Settings offers System, Dark and Light. A theme chosen in an earlier version stays.
+- Clicking the version number in the title bar checks for updates and offers a new version.
+- The title bar, tray panel, settings and connection page say that this is the trelowney edition and link to its GitHub page.
+
+### Fixed
+- "Report Issue" led to the original project instead of this one.
+
+---
+
+## [2.1.0] — 2026-12-23 (trelowney fork)
+
+Modified version of MR-1124/Nothing-Ear-PC v2.0.0. The additions are in the Windows app.
+
+### Added
+- Program profiles that switch noise control, bass, low latency and EQ, then restore the previous settings.
+- Saved 8-band EQ profiles with JSON import and export.
+- Configurable global keyboard shortcuts.
+- Guard that turns the personal sound profile back on when it switches off by itself.
+- Codec, bitrate, sampling rate and bit depth readout for the Alternative A2DP Driver.
+- Czech interface and a language setting.
+- Automatic updates of the installed and portable Windows app, after asking.
+- Overview of all remembered headphones on the connection page, with their connection state.
+- The window reopens with its last size, position and monitor, or on the primary monitor when that one is gone.
+- `--anc adaptive` command.
+
+### Fixed
+- After a short dropout, the app reconnects at once instead of waiting up to 20 seconds.
+- The tray panel showed noise control as off, because reading the headphones slowed down while the window was hidden.
+- The white marker of noise control and bass was off center in narrower windows.
+- During LDAC, the personal sound guard turns the profile on once and shows no messages.
+- The log file contained full Bluetooth addresses in some lines.
+
+### Changed
+- English is the default on every system. Other languages are chosen in Settings.
+- Portable copies no longer start at login by default.
+- The update check uses this fork's releases and reports no update when none exist.
 
 ---
 

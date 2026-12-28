@@ -31,6 +31,14 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (e.Args.Length >= 3 && e.Args[0] == AppUpdater.ApplyArg && int.TryParse(e.Args[2], out int oldProcessId))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            await AppUpdater.ApplyAsync(Environment.ProcessPath!, e.Args[1], oldProcessId, e.Args.Contains("--startup"));
+            Shutdown(0);
+            return;
+        }
+
         IpcCommandProtocol.TryParseCliArgs(e.Args, out var ipcRequest, out var ipcError);
         if (ipcError is not null)
         {
@@ -80,6 +88,9 @@ public partial class App : System.Windows.Application
                 return;
             }
         }
+
+        UiText.Initialize(automatedTest ? "en" : AppSettingsStore.Load(EnvironmentConfig).Language);
+        EarPC.App.Services.UiTranslator.Install();
 
         var window = new MainWindow(EnvironmentConfig, DebugMode, SmokeTestMode, MockBluetoothTestMode, StartMinimizedToTray);
         MainWindow = window;

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using EarPC.Bluetooth;
 using EarPC.Linux.App.Interop;
 using EarPC.Linux.Core;
+using static EarPC.Bluetooth.UiText;
 
 namespace EarPC.Linux.App.Dialogs;
 
@@ -45,8 +46,18 @@ internal sealed class LinuxTrayFlyoutWindow
     private IntPtr _caseBox;
     private IntPtr _caseBar;
     private IntPtr _casePctLabel;
+    private IntPtr _caseTitle;
     private IntPtr _rightBar;
     private IntPtr _rightPctLabel;
+
+    private const int VolumeQuietMs = 700;
+    private IntPtr _volumeCard;
+    private IntPtr _volumeScale;
+    private IntPtr _volumeLabel;
+    private IntPtr _volumeMuteBtn;
+    private VolumeState? _volume;
+    private bool _syncingVolume;
+    private long _volumeTouchedAt = -VolumeQuietMs;
 
     private IntPtr _ancCard;
     private IntPtr _ancOnBtn;
@@ -73,11 +84,16 @@ internal sealed class LinuxTrayFlyoutWindow
     private IntPtr _themeBtn;
 
     public event Action<object>? CommandRequested;
+    /// <summary>Raised when the panel opens; the owner also refreshes every second while it is visible.</summary>
+    public event Action? VolumeRefreshRequested;
+    public event Action<int>? VolumeChangeRequested;
+    public event Action<bool>? MuteChangeRequested;
     public event Action? OpenMainWindowRequested;
     public event Action? ConnectRequested;
     public event Action? OpenSettingsRequested;
     public event Action? ThemeToggleRequested;
     public event Action? QuitRequested;
+    public event Action? ProjectPageRequested;
 
     public bool IsVisible => _isVisible;
     public FlyoutState CurrentState => _state;
@@ -99,6 +115,7 @@ internal sealed class LinuxTrayFlyoutWindow
         BuildWindow();
         ApplyTheme(isLightTheme);
         ApplyState(_state);
+        ShowVolume(_volume);
     }
 
     public void ToggleNearCursor(bool isLightTheme)
@@ -118,6 +135,8 @@ internal sealed class LinuxTrayFlyoutWindow
         ShowMainPanel();
         PositionNearCursorOrWorkArea();
         _isVisible = true;
+        VolumeRefreshRequested?.Invoke();
+        RefreshCaseAge();
         LinuxGtkInterop.gtk_window_present(_window);
         LinuxGtkInterop.gtk_widget_show(_window);
     }
@@ -129,6 +148,48 @@ internal sealed class LinuxTrayFlyoutWindow
             _isVisible = false;
             LinuxGtkInterop.gtk_widget_hide(_window);
         }
+    }
+
+    /// <summary>Null hides the slider: the headphones are not a sound output of this computer.</summary>
+    public void UpdateVolume(VolumeState? volume)
+    {
+        // The slider is ahead of the system while the user moves it.
+        if (volume is null || Environment.TickCount64 - _volumeTouchedAt >= VolumeQuietMs)
+        {
+            ShowVolume(volume);
+        }
+    }
+
+    /// <summary>The time since the last report of the case grows while the panel is open.</summary>
+    public void RefreshCaseAge()
+    {
+        if (_window != IntPtr.Zero)
+        {
+            LinuxGtkInterop.gtk_label_set_text(_caseTitle, CaseBatteryMemory.Title(_state.Battery, DateTimeOffset.UtcNow));
+        }
+    }
+
+    private void ShowVolume(VolumeState? volume)
+    {
+        _volume = volume;
+        if (_window == IntPtr.Zero)
+        {
+            return;
+        }
+        if (volume is null)
+        {
+            LinuxGtkInterop.gtk_widget_hide(_volumeCard);
+            return;
+        }
+        _syncingVolume = true;
+        if ((int)Math.Round(LinuxGtkInterop.gtk_range_get_value(_volumeScale)) != volume.Percent)
+        {
+            LinuxGtkInterop.gtk_range_set_value(_volumeScale, volume.Percent);
+        }
+        _syncingVolume = false;
+        LinuxGtkInterop.gtk_label_set_text(_volumeLabel, volume.Muted ? T("Muted") : $"{volume.Percent}%");
+        SetActiveClass(_volumeMuteBtn, volume.Muted);
+        LinuxGtkInterop.gtk_widget_show(_volumeCard);
     }
 
     public void UpdateState(FlyoutState state)
@@ -168,7 +229,7 @@ internal sealed class LinuxTrayFlyoutWindow
 
         if (_themeBtn != IntPtr.Zero)
         {
-            LinuxGtkInterop.gtk_button_set_label(_themeBtn, isLight ? "Dark" : "Light");
+            LinuxGtkInterop.gtk_button_set_label(_themeBtn, T(isLight ? "Dark" : "Light"));
         }
     }
 
@@ -227,14 +288,14 @@ internal sealed class LinuxTrayFlyoutWindow
         var appTitle = LinuxGtkInterop.gtk_label_new("Nothing Ear (PC)");
         LinuxGtkInterop.gtk_label_set_xalign(appTitle, 0f);
         AddCssClass(appTitle, "ear-flyout-title");
-        _statusSubtitle = LinuxGtkInterop.gtk_label_new("Disconnected");
+        _statusSubtitle = LinuxGtkInterop.gtk_label_new(T("Disconnected"));
         LinuxGtkInterop.gtk_label_set_xalign(_statusSubtitle, 0f);
         AddCssClass(_statusSubtitle, "ear-flyout-subtitle");
         LinuxGtkInterop.gtk_box_pack_start(headerTextBox, appTitle, false, false, 0);
         LinuxGtkInterop.gtk_box_pack_start(headerTextBox, _statusSubtitle, false, false, 0);
         LinuxGtkInterop.gtk_box_pack_start(header, headerTextBox, true, true, 0);
 
-        var openAppBtn = CreateButton("Open App", "ear-header-btn", () =>
+        var openAppBtn = CreateButton(T("Open App"), "ear-header-btn", () =>
         {
             Hide();
             OpenMainWindowRequested?.Invoke();
@@ -245,9 +306,9 @@ internal sealed class LinuxTrayFlyoutWindow
         // Disconnected Card
         _disconnectedCard = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationVertical, 8);
         AddCssClass(_disconnectedCard, "ear-flyout-card");
-        var disconnLabel = LinuxGtkInterop.gtk_label_new("No Nothing or CMF device active");
+        var disconnLabel = LinuxGtkInterop.gtk_label_new(T("No Nothing or CMF device active"));
         AddCssClass(disconnLabel, "ear-flyout-subtitle");
-        var connectBtn = CreateButton("Connect Device", "ear-flyout-accent-btn", () =>
+        var connectBtn = CreateButton(T("Connect Device"), "ear-flyout-accent-btn", () =>
         {
             Hide();
             ConnectRequested?.Invoke();
@@ -259,6 +320,7 @@ internal sealed class LinuxTrayFlyoutWindow
         // Main Connected Panel
         _mainPanel = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationVertical, 10);
         BuildBatteryCard(_mainPanel);
+        BuildVolumeCard(_mainPanel);
         BuildNoiseCard(_mainPanel);
         BuildBassCard(_mainPanel);
         LinuxGtkInterop.gtk_box_pack_start(root, _mainPanel, false, false, 0);
@@ -278,21 +340,20 @@ internal sealed class LinuxTrayFlyoutWindow
         LinuxGtkInterop.gtk_box_pack_start(root, sep, false, false, 0);
 
         var footer = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationHorizontal, 4);
-        var credit = LinuxGtkInterop.gtk_label_new($"MR-1124 · v{LinuxDesktopBridgeHelpers.GetAppVersion()}");
-        LinuxGtkInterop.gtk_label_set_xalign(credit, 0f);
+        var credit = CreateButton($"trelowney · v{LinuxDesktopBridgeHelpers.GetAppVersion()}", "ear-flyout-mini-btn", () => ProjectPageRequested?.Invoke());
+        LinuxGtkInterop.gtk_widget_set_tooltip_text(credit, T("Open the trelowney edition on GitHub"));
         LinuxGtkInterop.gtk_widget_set_valign(credit, LinuxGtkInterop.GtkAlignCenter);
-        AddCssClass(credit, "ear-flyout-credit");
         LinuxGtkInterop.gtk_box_pack_start(footer, credit, true, true, 0);
 
-        _themeBtn = CreateButton("Light", "ear-flyout-mini-btn", () => ThemeToggleRequested?.Invoke());
-        var qsBtn = CreateButton("QS", "ear-flyout-mini-btn", ShowQuickPanel);
+        _themeBtn = CreateButton(T("Light"), "ear-flyout-mini-btn", () => ThemeToggleRequested?.Invoke());
+        var qsBtn = CreateButton(T("QS"), "ear-flyout-mini-btn", ShowQuickPanel);
         var eqBtn = CreateButton("EQ", "ear-flyout-mini-btn", ShowEqPanel);
-        var settingsBtn = CreateButton("Settings", "ear-flyout-mini-btn", () =>
+        var settingsBtn = CreateButton(T("Settings"), "ear-flyout-mini-btn", () =>
         {
             Hide();
             OpenSettingsRequested?.Invoke();
         });
-        var quitBtn = CreateButton("Quit", "ear-flyout-mini-btn", () =>
+        var quitBtn = CreateButton(T("Quit"), "ear-flyout-mini-btn", () =>
         {
             Hide();
             QuitRequested?.Invoke();
@@ -315,14 +376,14 @@ internal sealed class LinuxTrayFlyoutWindow
         var card = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationHorizontal, 10);
         AddCssClass(card, "ear-flyout-card");
 
-        (_leftPctLabel, _leftBar, _) = CreateBatteryColumn(card, "Left");
-        (_casePctLabel, _caseBar, _caseBox) = CreateBatteryColumn(card, "Case");
-        (_rightPctLabel, _rightBar, _) = CreateBatteryColumn(card, "Right");
+        (_leftPctLabel, _leftBar, _, _) = CreateBatteryColumn(card, T("Left"));
+        (_casePctLabel, _caseBar, _caseBox, _caseTitle) = CreateBatteryColumn(card, T("Case"));
+        (_rightPctLabel, _rightBar, _, _) = CreateBatteryColumn(card, T("Right"));
 
         LinuxGtkInterop.gtk_box_pack_start(parent, card, false, false, 0);
     }
 
-    private static (IntPtr PctLabel, IntPtr Bar, IntPtr Box) CreateBatteryColumn(IntPtr parent, string title)
+    private static (IntPtr PctLabel, IntPtr Bar, IntPtr Box, IntPtr Title) CreateBatteryColumn(IntPtr parent, string title)
     {
         var col = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationVertical, 3);
         var hdr = LinuxGtkInterop.gtk_label_new(title);
@@ -336,7 +397,57 @@ internal sealed class LinuxTrayFlyoutWindow
         LinuxGtkInterop.gtk_box_pack_start(col, pct, false, false, 0);
         LinuxGtkInterop.gtk_box_pack_start(col, bar, false, false, 0);
         LinuxGtkInterop.gtk_box_pack_start(parent, col, true, true, 0);
-        return (pct, bar, col);
+        return (pct, bar, col, hdr);
+    }
+
+    private void BuildVolumeCard(IntPtr parent)
+    {
+        _volumeCard = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationVertical, 6);
+        AddCssClass(_volumeCard, "ear-flyout-card");
+
+        var titleRow = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationHorizontal, 8);
+        var title = LinuxGtkInterop.gtk_label_new(T("Volume"));
+        LinuxGtkInterop.gtk_label_set_xalign(title, 0f);
+        AddCssClass(title, "ear-flyout-section");
+        _volumeLabel = LinuxGtkInterop.gtk_label_new("");
+        AddCssClass(_volumeLabel, "ear-flyout-subtitle");
+        LinuxGtkInterop.gtk_box_pack_start(titleRow, title, true, true, 0);
+        LinuxGtkInterop.gtk_box_pack_start(titleRow, _volumeLabel, false, false, 0);
+        LinuxGtkInterop.gtk_box_pack_start(_volumeCard, titleRow, false, false, 0);
+
+        var row = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationHorizontal, 8);
+        _volumeScale = LinuxGtkInterop.gtk_scale_new_with_range(LinuxGtkInterop.GtkOrientationHorizontal, 0, 100, 2);
+        LinuxGtkInterop.gtk_scale_set_draw_value(_volumeScale, false);
+        // The mouse wheel moves by the second value, which is 20 % by default.
+        LinuxGtkInterop.gtk_range_set_increments(_volumeScale, 2, 2);
+        LinuxGtkInterop.gtk_widget_set_tooltip_text(_volumeScale, T("Volume"));
+        var changed = PinDelegate<LinuxGtkInterop.ButtonClickedCallback>((_, _) =>
+        {
+            int percent = (int)Math.Round(LinuxGtkInterop.gtk_range_get_value(_volumeScale));
+            if (_syncingVolume || _volume is null || percent == _volume.Percent)
+            {
+                return;
+            }
+            _volumeTouchedAt = Environment.TickCount64;
+            ShowVolume(new VolumeState(percent, _volume.Muted && percent == 0));
+            VolumeChangeRequested?.Invoke(percent);
+        });
+        LinuxGtkInterop.g_signal_connect_data(_volumeScale, "value-changed", Marshal.GetFunctionPointerForDelegate(changed), IntPtr.Zero, IntPtr.Zero, 0);
+        _volumeMuteBtn = CreateButton(T("Mute"), "ear-flyout-seg", () =>
+        {
+            if (_volume is null)
+            {
+                return;
+            }
+            _volumeTouchedAt = Environment.TickCount64;
+            ShowVolume(_volume with { Muted = !_volume.Muted });
+            MuteChangeRequested?.Invoke(_volume.Muted);
+        });
+        LinuxGtkInterop.gtk_box_pack_start(row, _volumeScale, true, true, 0);
+        LinuxGtkInterop.gtk_box_pack_start(row, _volumeMuteBtn, false, false, 0);
+        LinuxGtkInterop.gtk_box_pack_start(_volumeCard, row, false, false, 0);
+
+        LinuxGtkInterop.gtk_box_pack_start(parent, _volumeCard, false, false, 0);
     }
 
     private void BuildNoiseCard(IntPtr parent)
@@ -344,15 +455,15 @@ internal sealed class LinuxTrayFlyoutWindow
         _ancCard = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationVertical, 6);
         AddCssClass(_ancCard, "ear-flyout-card");
 
-        var lbl = LinuxGtkInterop.gtk_label_new("Noise Control");
+        var lbl = LinuxGtkInterop.gtk_label_new(T("Noise Control"));
         LinuxGtkInterop.gtk_label_set_xalign(lbl, 0f);
         AddCssClass(lbl, "ear-flyout-section");
         LinuxGtkInterop.gtk_box_pack_start(_ancCard, lbl, false, false, 0);
 
         var modeRow = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationHorizontal, 6);
-        _ancOnBtn = CreateButton("ANC", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncMode", mode = "on" }));
-        _ancTransBtn = CreateButton("Transparency", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncMode", mode = "transparency" }));
-        _ancOffBtn = CreateButton("Off", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncMode", mode = "off" }));
+        _ancOnBtn = CreateButton(T("On"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncMode", mode = "on" }));
+        _ancTransBtn = CreateButton(T("Transparency"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncMode", mode = "transparency" }));
+        _ancOffBtn = CreateButton(T("Off"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncMode", mode = "off" }));
 
         LinuxGtkInterop.gtk_box_pack_start(modeRow, _ancOnBtn, true, true, 0);
         LinuxGtkInterop.gtk_box_pack_start(modeRow, _ancTransBtn, true, true, 0);
@@ -360,10 +471,10 @@ internal sealed class LinuxTrayFlyoutWindow
         LinuxGtkInterop.gtk_box_pack_start(_ancCard, modeRow, false, false, 0);
 
         _intensityRow = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationHorizontal, 6);
-        _intLowBtn = CreateButton("Low", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "low" }));
-        _intMidBtn = CreateButton("Mid", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "mid" }));
-        _intHighBtn = CreateButton("High", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "high" }));
-        _intAutoBtn = CreateButton("Auto", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "adaptive" }));
+        _intLowBtn = CreateButton(T("Low"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "low" }));
+        _intMidBtn = CreateButton(T("Mid"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "mid" }));
+        _intHighBtn = CreateButton(T("High"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "high" }));
+        _intAutoBtn = CreateButton(T("Auto"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "setAncStrength", strength = "adaptive" }));
 
         LinuxGtkInterop.gtk_box_pack_start(_intensityRow, _intLowBtn, true, true, 0);
         LinuxGtkInterop.gtk_box_pack_start(_intensityRow, _intMidBtn, true, true, 0);
@@ -379,12 +490,12 @@ internal sealed class LinuxTrayFlyoutWindow
         _bassCard = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationHorizontal, 8);
         AddCssClass(_bassCard, "ear-flyout-card");
 
-        var bassTitle = LinuxGtkInterop.gtk_label_new("Ultra Bass");
+        var bassTitle = LinuxGtkInterop.gtk_label_new(T("Bass Enhance"));
         LinuxGtkInterop.gtk_label_set_xalign(bassTitle, 0f);
         AddCssClass(bassTitle, "ear-flyout-section");
         LinuxGtkInterop.gtk_box_pack_start(_bassCard, bassTitle, true, true, 0);
 
-        _bassToggleBtn = CreateButton("Off", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "toggleBassEnhance" }));
+        _bassToggleBtn = CreateButton(T("Off"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "toggleBassEnhance" }));
         var minusBtn = CreateButton("-", "ear-flyout-mini-btn", () =>
         {
             if (!_state.Bass.Enabled) return;
@@ -392,7 +503,7 @@ internal sealed class LinuxTrayFlyoutWindow
             var next = Math.Max(min, _state.Bass.Level - 1);
             CommandRequested?.Invoke(new { action = "setBassLevel", level = next });
         });
-        _bassLevelLabel = LinuxGtkInterop.gtk_label_new("Lv 1");
+        _bassLevelLabel = LinuxGtkInterop.gtk_label_new("1");
         AddCssClass(_bassLevelLabel, "ear-flyout-subtitle");
         var plusBtn = CreateButton("+", "ear-flyout-mini-btn", () =>
         {
@@ -413,18 +524,18 @@ internal sealed class LinuxTrayFlyoutWindow
     private void BuildQuickPanel(IntPtr parent)
     {
         var navRow = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationHorizontal, 8);
-        var backBtn = CreateButton("← Quick Settings", "ear-header-btn", ShowMainPanel);
+        var backBtn = CreateButton("← " + T("Quick Settings"), "ear-header-btn", ShowMainPanel);
         _firmwareLabel = LinuxGtkInterop.gtk_label_new($"v{LinuxDesktopBridgeHelpers.GetAppVersion()}");
         AddCssClass(_firmwareLabel, "ear-flyout-subtitle");
         LinuxGtkInterop.gtk_box_pack_start(navRow, backBtn, true, true, 0);
         LinuxGtkInterop.gtk_box_pack_start(navRow, _firmwareLabel, false, false, 0);
         LinuxGtkInterop.gtk_box_pack_start(parent, navRow, false, false, 0);
 
-        _inEarBtn = CreateButton("In-Ear Detection: Off", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "toggleInEar" }));
-        _lowLatencyBtn = CreateButton("Low Latency Mode: Off", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "toggleLowLatency" }));
-        _spatialBtn = CreateButton("Spatial Audio: Off", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "cycleSpatialAudio" }));
-        _dualToggleBtn = CreateButton("Dual Connection: Off", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "toggleDualConnect" }));
-        _findBudsBtn = CreateButton("Find My Buds: Off", "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "toggleFindBuds" }));
+        _inEarBtn = CreateButton(T("In-Ear Detection"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "toggleInEar" }));
+        _lowLatencyBtn = CreateButton(T("Low Latency Mode"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "toggleLowLatency" }));
+        _spatialBtn = CreateButton(T("Spatial Audio"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "cycleSpatialAudio" }));
+        _dualToggleBtn = CreateButton(T("Dual Connection"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "toggleDualConnect" }));
+        _findBudsBtn = CreateButton(T("Find Buds"), "ear-flyout-seg", () => CommandRequested?.Invoke(new { action = "toggleFindBuds" }));
 
         LinuxGtkInterop.gtk_box_pack_start(parent, _inEarBtn, false, false, 0);
         LinuxGtkInterop.gtk_box_pack_start(parent, _lowLatencyBtn, false, false, 0);
@@ -439,7 +550,7 @@ internal sealed class LinuxTrayFlyoutWindow
 
     private void BuildEqPanel(IntPtr parent)
     {
-        var backBtn = CreateButton("← Equalizer", "ear-header-btn", ShowMainPanel);
+        var backBtn = CreateButton("← " + T("Equalizer"), "ear-header-btn", ShowMainPanel);
         LinuxGtkInterop.gtk_box_pack_start(parent, backBtn, false, false, 0);
 
         _eqButtonsBox = LinuxGtkInterop.gtk_box_new(LinuxGtkInterop.GtkOrientationVertical, 6);
@@ -488,32 +599,22 @@ internal sealed class LinuxTrayFlyoutWindow
 
     private void ApplyState(FlyoutState state)
     {
+        ShowBattery(state.Battery, state.IsReconnecting);
         if (!state.IsConnected)
         {
-            LinuxGtkInterop.gtk_label_set_text(_statusSubtitle, "Disconnected");
+            LinuxGtkInterop.gtk_label_set_text(_statusSubtitle,
+                state.IsReconnecting ? $"{state.DeviceName} · {T("Reconnecting...")}" : T("Disconnected"));
             ShowMainPanel();
             return;
         }
 
-        var deviceName = string.IsNullOrWhiteSpace(state.DeviceName) ? "Connected" : state.DeviceName;
+        var deviceName = string.IsNullOrWhiteSpace(state.DeviceName) ? T("Connected") : state.DeviceName;
         var summaryParts = new List<string> { deviceName };
         var leftPct = state.Battery.IsStereo ? state.Battery.Stereo : state.Battery.Left;
         var rightPct = state.Battery.IsStereo ? state.Battery.Stereo : state.Battery.Right;
         if (leftPct.HasValue) summaryParts.Add(state.Battery.IsStereo ? $"{leftPct}%" : $"{leftPct}% L");
         if (!state.Battery.IsStereo && rightPct.HasValue) summaryParts.Add($"{rightPct}% R");
         LinuxGtkInterop.gtk_label_set_text(_statusSubtitle, string.Join(" · ", summaryParts));
-
-        UpdateBatteryCol(_leftPctLabel, _leftBar, leftPct);
-        UpdateBatteryCol(_rightPctLabel, _rightBar, rightPct);
-        if (state.Battery.CaseLevel.HasValue)
-        {
-            UpdateBatteryCol(_casePctLabel, _caseBar, state.Battery.CaseLevel);
-            LinuxGtkInterop.gtk_widget_show(_caseBox);
-        }
-        else
-        {
-            LinuxGtkInterop.gtk_widget_hide(_caseBox);
-        }
 
         if (state.Anc.Supported)
         {
@@ -546,9 +647,9 @@ internal sealed class LinuxTrayFlyoutWindow
         if (state.Bass.Supported)
         {
             LinuxGtkInterop.gtk_widget_show(_bassCard);
-            LinuxGtkInterop.gtk_button_set_label(_bassToggleBtn, state.Bass.Enabled ? "On" : "Off");
+            LinuxGtkInterop.gtk_button_set_label(_bassToggleBtn, T(state.Bass.Enabled ? "On" : "Off"));
             SetActiveClass(_bassToggleBtn, state.Bass.Enabled);
-            LinuxGtkInterop.gtk_label_set_text(_bassLevelLabel, $"Lv {state.Bass.Level}");
+            LinuxGtkInterop.gtk_label_set_text(_bassLevelLabel, state.Bass.Level.ToString());
         }
         else
         {
@@ -561,24 +662,24 @@ internal sealed class LinuxTrayFlyoutWindow
             : $"FW {state.Firmware} · v{appVersion}";
         LinuxGtkInterop.gtk_label_set_text(_firmwareLabel, fwText);
 
-        LinuxGtkInterop.gtk_button_set_label(_inEarBtn, $"In-Ear Detection: {(state.QuickSettings.InEarEnabled ? "On" : "Off")}");
+        LinuxGtkInterop.gtk_button_set_label(_inEarBtn, $"{T("In-Ear Detection")}: {T(state.QuickSettings.InEarEnabled ? "On" : "Off")}");
         SetActiveClass(_inEarBtn, state.QuickSettings.InEarEnabled);
         if (state.QuickSettings.InEarSupported) LinuxGtkInterop.gtk_widget_show(_inEarBtn); else LinuxGtkInterop.gtk_widget_hide(_inEarBtn);
 
-        LinuxGtkInterop.gtk_button_set_label(_lowLatencyBtn, $"Low Latency Mode: {(state.QuickSettings.LowLatencyEnabled ? "On" : "Off")}");
+        LinuxGtkInterop.gtk_button_set_label(_lowLatencyBtn, $"{T("Low Latency Mode")}: {T(state.QuickSettings.LowLatencyEnabled ? "On" : "Off")}");
         SetActiveClass(_lowLatencyBtn, state.QuickSettings.LowLatencyEnabled);
         if (state.QuickSettings.LowLatencySupported) LinuxGtkInterop.gtk_widget_show(_lowLatencyBtn); else LinuxGtkInterop.gtk_widget_hide(_lowLatencyBtn);
 
         var spatialName = string.IsNullOrWhiteSpace(state.QuickSettings.SpatialAudioName) ? "Off" : state.QuickSettings.SpatialAudioName;
-        LinuxGtkInterop.gtk_button_set_label(_spatialBtn, $"Spatial Audio: {spatialName}");
+        LinuxGtkInterop.gtk_button_set_label(_spatialBtn, $"{T("Spatial Audio")}: {T(spatialName)}");
         SetActiveClass(_spatialBtn, !string.Equals(spatialName, "Off", StringComparison.OrdinalIgnoreCase));
         if (state.QuickSettings.SpatialAudioSupported) LinuxGtkInterop.gtk_widget_show(_spatialBtn); else LinuxGtkInterop.gtk_widget_hide(_spatialBtn);
 
-        LinuxGtkInterop.gtk_button_set_label(_dualToggleBtn, $"Dual Connection: {(state.QuickSettings.DualConnectEnabled ? "On" : "Off")}");
+        LinuxGtkInterop.gtk_button_set_label(_dualToggleBtn, $"{T("Dual Connection")}: {T(state.QuickSettings.DualConnectEnabled ? "On" : "Off")}");
         SetActiveClass(_dualToggleBtn, state.QuickSettings.DualConnectEnabled);
         if (state.QuickSettings.DualConnectSupported) LinuxGtkInterop.gtk_widget_show(_dualToggleBtn); else LinuxGtkInterop.gtk_widget_hide(_dualToggleBtn);
 
-        LinuxGtkInterop.gtk_button_set_label(_findBudsBtn, state.QuickSettings.IsRinging ? "Stop Ringing Buds" : "Find My Buds");
+        LinuxGtkInterop.gtk_button_set_label(_findBudsBtn, state.QuickSettings.IsRinging ? T("Stop sound") : T("Find Buds"));
         SetActiveClass(_findBudsBtn, state.QuickSettings.IsRinging);
         if (state.QuickSettings.FindBudsSupported) LinuxGtkInterop.gtk_widget_show(_findBudsBtn); else LinuxGtkInterop.gtk_widget_hide(_findBudsBtn);
 
@@ -617,8 +718,27 @@ internal sealed class LinuxTrayFlyoutWindow
         }
     }
 
-    private static void UpdateBatteryCol(IntPtr pctLabel, IntPtr bar, int? pct)
+    /// <summary>Levels that are only the last known ones are dimmed.</summary>
+    private void ShowBattery(FlyoutBatteryState battery, bool reconnecting)
     {
+        UpdateBatteryCol(_leftPctLabel, _leftBar, battery.IsStereo ? battery.Stereo : battery.Left, reconnecting);
+        UpdateBatteryCol(_rightPctLabel, _rightBar, battery.IsStereo ? battery.Stereo : battery.Right, reconnecting);
+        if ((battery.CaseLevel ?? battery.LastCaseLevel) is { } caseLevel)
+        {
+            UpdateBatteryCol(_casePctLabel, _caseBar, caseLevel, reconnecting || battery.LastCaseLevel.HasValue);
+            RefreshCaseAge();
+            LinuxGtkInterop.gtk_widget_show(_caseBox);
+        }
+        else
+        {
+            LinuxGtkInterop.gtk_widget_hide(_caseBox);
+        }
+    }
+
+    private static void UpdateBatteryCol(IntPtr pctLabel, IntPtr bar, int? pct, bool dimmed)
+    {
+        LinuxGtkInterop.gtk_widget_set_opacity(pctLabel, dimmed ? 0.5 : 1);
+        LinuxGtkInterop.gtk_widget_set_opacity(bar, dimmed ? 0.5 : 1);
         if (pct is { } value)
         {
             var clamped = Math.Clamp(value, 0, 100);
@@ -647,7 +767,7 @@ internal sealed class LinuxTrayFlyoutWindow
             var mac = dev.Mac;
             var connected = dev.IsConnected;
             var atCap = !connected && connectedCount >= 2;
-            var label = atCap ? $"{dev.Name} · Limit (2/2)" : $"{dev.Name} · {(connected ? "Connected" : "Paired")}";
+            var label = atCap ? $"{dev.Name} · Limit (2/2)" : $"{dev.Name} · {T(connected ? "Connected" : "Paired")}";
             var btn = CreateButton(label, connected ? "ear-flyout-seg ear-seg-active" : "ear-flyout-seg", () =>
             {
                 CommandRequested?.Invoke(new { action = "toggleDualDevice", mac, connect = !connected });
@@ -675,7 +795,7 @@ internal sealed class LinuxTrayFlyoutWindow
         {
             var index = mode.Index;
             var active = mode.IsActive;
-            var btn = CreateButton(mode.Name, active ? "ear-flyout-seg ear-seg-active" : "ear-flyout-seg", () =>
+            var btn = CreateButton(T(mode.Name), active ? "ear-flyout-seg ear-seg-active" : "ear-flyout-seg", () =>
             {
                 CommandRequested?.Invoke(new { action = "selectEqMode", index });
             }, _eqDelegates);

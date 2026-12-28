@@ -6,6 +6,7 @@ using System.Windows.Media;
 using EarPC.App.Interop;
 using EarPC.App.Services;
 using EarPC.Bluetooth;
+using static EarPC.Bluetooth.UiText;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
 
@@ -53,20 +54,22 @@ public partial class SettingsDialog : Window
         MinimizeToTrayCheck.IsChecked = _settings.MinimizeToTray;
         CheckForUpdatesCheck.IsChecked = _settings.CheckForUpdates;
         LowBatteryAlertsCheck.IsChecked = _settings.LowBatteryAlertsEnabled;
-        LowBatteryAlertsCheck.Content = $"Notify on low battery (≤ {_settings.LowBatteryThreshold}%)";
+        LowBatteryAlertsCheck.Content = T("Notify on low battery (≤ {0}%)", _settings.LowBatteryThreshold);
         GlobalHotkeysCheck.IsChecked = _settings.GlobalHotkeysEnabled;
-        LanguageComboBox.ItemsSource = LocalizationService.SupportedLanguages;
-        LanguageComboBox.SelectedItem = LocalizationService.SupportedLanguages.Contains(_settings.Language, StringComparer.OrdinalIgnoreCase)
-            ? _settings.Language.ToLowerInvariant()
-            : "auto";
-        DarkModeRadio.IsChecked = !_settings.IsLightTheme;
-        LightModeRadio.IsChecked = _settings.IsLightTheme;
+        PersonalSoundGuardCheck.IsChecked = _settings.PersonalSoundGuardEnabled;
+        LanguageComboBox.ItemsSource = LocalizationService.SupportedLanguages
+            .Select(code => System.Globalization.CultureInfo.GetCultureInfo(code).NativeName)
+            .Select(name => char.ToUpper(name[0]) + name[1..]).ToList();
+        LanguageComboBox.SelectedIndex = Array.IndexOf(LocalizationService.SupportedLanguages, LocalizationService.ResolveLanguage(_settings.Language));
+        LanguageComboBox.SelectionChanged += (_, _) => UpdateStatusText.Text = T("The new language is used after the app restarts.");
+        (_settings.FollowsSystemTheme ? SystemModeRadio : _settings.IsLightTheme ? LightModeRadio : DarkModeRadio).IsChecked = true;
+        LanguageComboBox.ToolTip = T("The new language is used after the app restarts.");
         _initializing = false;
 
         string appVersion = AppThemeService.GetAppVersion();
         SettingsVersionText.Text = $"v{appVersion}";
         FooterVersionText.Text = $" · v{appVersion}";
-        string modeLabel = _environment.IsPortable ? "Portable" : "Installed";
+        string modeLabel = _environment.IsPortable ? T("Portable") : T("Installed");
         StorageSummaryText.Text = $"{modeLabel} · v{appVersion} · {_environment.DataDirectory}";
         RefreshRememberedDeviceText();
         ApplyConsoleWrap();
@@ -79,11 +82,14 @@ public partial class SettingsDialog : Window
         {
             return;
         }
-        bool isLight = LightModeRadio.IsChecked == true;
+        bool isLight = IsLightSelected;
         NativeWindowChrome.ApplyThemeFrame(this, isLight);
         _onThemeChanged?.Invoke(isLight);
         RefreshDiagnosticsText();
     }
+
+    private bool IsLightSelected => LightModeRadio?.IsChecked == true ||
+        (SystemModeRadio?.IsChecked == true && AppThemeService.WindowsUsesLightApps());
 
     private void LogFilter_Checked(object sender, RoutedEventArgs e)
     {
@@ -119,18 +125,19 @@ public partial class SettingsDialog : Window
         int count = _settings.RememberedDevices.Count;
         if (string.IsNullOrWhiteSpace(_settings.LastDeviceAddress) && count == 0)
         {
-            RememberedDeviceText.Text = "Remembered devices: None";
+            RememberedDeviceText.Text = T("Remembered devices: None");
             ForgetDeviceButton.IsEnabled = false;
         }
-        else if (!string.IsNullOrWhiteSpace(_settings.LastDeviceAddress))
+        else if (count > 0)
         {
-            string extra = count > 1 ? $" (+{count - 1} more)" : "";
-            RememberedDeviceText.Text = $"Last: {_settings.LastDeviceName} ({_settings.LastDeviceAddress}){extra}";
+            RememberedDeviceText.Text = string.Join(Environment.NewLine, _settings.RememberedDevices
+                .OrderByDescending(d => d.LastConnectedUtc)
+                .Select(d => $"{d.DeviceName} · {d.ModelBase} ({d.BluetoothAddress})"));
             ForgetDeviceButton.IsEnabled = true;
         }
         else
         {
-            RememberedDeviceText.Text = $"Remembered devices: {count}";
+            RememberedDeviceText.Text = T("Remembered devices: {0}", count);
             ForgetDeviceButton.IsEnabled = true;
         }
     }
@@ -150,7 +157,7 @@ public partial class SettingsDialog : Window
             return;
         }
 
-        bool isLight = LightModeRadio?.IsChecked == true;
+        bool isLight = IsLightSelected;
         string filter = GetActiveFilter();
         var entries = _diagnostics.Snapshot();
         var filtered = entries.Where(e => filter switch
@@ -172,7 +179,7 @@ public partial class SettingsDialog : Window
 
         if (filtered.Count == 0)
         {
-            doc.Blocks.Add(new Paragraph(new Run("(No matching Bluetooth activity recorded yet)"))
+            doc.Blocks.Add(new Paragraph(new Run(T("(No matching Bluetooth activity recorded yet)")))
             {
                 Foreground = timeBrush,
                 Margin = new Thickness(0, 4, 0, 0)
@@ -243,38 +250,15 @@ public partial class SettingsDialog : Window
     private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
     {
         CheckUpdatesButton.IsEnabled = false;
-        string lang = LanguageComboBox.SelectedItem as string ?? _settings.Language;
-        UpdateStatusText.Text = LocalizationService.Get("update_checking", lang);
-
-        var result = await UpdateChecker.CheckForUpdateAsync(AppThemeService.GetAppVersion());
-        if (!result.Success)
+        if (Owner is MainWindow main)
         {
-            UpdateStatusText.Text = LocalizationService.Get("update_failed", lang, result.Error ?? "error");
+            UpdateStatusText.Text = await main.CheckForUpdatesNowAsync(this, text => UpdateStatusText.Text = text) ?? UpdateStatusText.Text;
         }
-        else if (result.UpdateAvailable && result.LatestVersion is not null)
-        {
-            UpdateStatusText.Text = LocalizationService.Get("update_available", lang, result.LatestVersion);
-            if (!string.IsNullOrWhiteSpace(result.ReleaseUrl) && Uri.TryCreate(result.ReleaseUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
-            {
-                var open = System.Windows.MessageBox.Show(
-                    this,
-                    $"A newer version (v{result.LatestVersion}) is available. Open the GitHub release page?",
-                    "Nothing Ear (PC) — Update Available",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Information);
-                if (open == MessageBoxResult.Yes)
-                {
-                    Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
-                }
-            }
-        }
-        else
-        {
-            UpdateStatusText.Text = LocalizationService.Get("update_up_to_date", lang, result.CurrentVersion);
-        }
-
         CheckUpdatesButton.IsEnabled = true;
     }
+
+    private void ProjectPage_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo(UpdateChecker.RepositoryUrl) { UseShellExecute = true });
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
@@ -285,8 +269,9 @@ public partial class SettingsDialog : Window
         _settings.CheckForUpdates = CheckForUpdatesCheck.IsChecked == true;
         _settings.LowBatteryAlertsEnabled = LowBatteryAlertsCheck.IsChecked == true;
         _settings.GlobalHotkeysEnabled = GlobalHotkeysCheck.IsChecked == true;
-        _settings.Language = LanguageComboBox.SelectedItem as string ?? "auto";
-        _settings.Theme = LightModeRadio.IsChecked == true ? "light" : "dark";
+        _settings.PersonalSoundGuardEnabled = PersonalSoundGuardCheck.IsChecked == true;
+        _settings.Language = LocalizationService.SupportedLanguages[LanguageComboBox.SelectedIndex];
+        _settings.Theme = SystemModeRadio.IsChecked == true ? "system" : LightModeRadio.IsChecked == true ? "light" : "dark";
         AppSettingsStore.Save(_environment, _settings);
         WindowsStartupService.Sync(_settings.StartWithWindows, Environment.ProcessPath, _environment.IsPortable);
         DialogResult = true;
@@ -295,7 +280,7 @@ public partial class SettingsDialog : Window
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
-        if (LightModeRadio.IsChecked == true != _initialIsLight)
+        if (IsLightSelected != _initialIsLight)
         {
             _onThemeChanged?.Invoke(_initialIsLight);
         }

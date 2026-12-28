@@ -225,11 +225,11 @@
                             Padding="11,0"
                             Cursor="Hand"
                             FocusVisualStyle="{x:Null}"
-                            Click="OpenMainApp_Click">
+                            Content="Open App" Click="OpenMainApp_Click">
                         <Button.Template>
                             <ControlTemplate TargetType="Button">
                                 <Border x:Name="Bd" Background="{DynamicResource FlyoutBtnBgBrush}" BorderBrush="{DynamicResource FlyoutBtnBorderBrush}" BorderThickness="1" CornerRadius="12" Padding="{TemplateBinding Padding}">
-                                    <TextBlock Text="Open App" FontSize="10.5" Foreground="{DynamicResource FlyoutTextSecondaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{TemplateBinding Content}" FontSize="10.5" Foreground="{DynamicResource FlyoutTextSecondaryBrush}" VerticalAlignment="Center" />
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
@@ -278,7 +278,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" MinWidth="100" />
                             </Grid.ColumnDefinitions>
 
                             <StackPanel Grid.Column="0" HorizontalAlignment="Center">
@@ -294,7 +294,7 @@
                             </StackPanel>
 
                             <StackPanel Grid.Column="2" HorizontalAlignment="Center">
-                                <TextBlock Text="Case" FontSize="11" Foreground="{DynamicResource FlyoutTextMutedBrush}" HorizontalAlignment="Center" />
+                                <TextBlock x:Name="CaseBatTitle" Text="Case" FontSize="11" Foreground="{DynamicResource FlyoutTextMutedBrush}" HorizontalAlignment="Center" />
                                 <TextBlock x:Name="CaseBatText" Text="—" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource FlyoutTextPrimaryBrush}" HorizontalAlignment="Center" Margin="0,2,0,5" />
                                 <ProgressBar x:Name="CaseBatBar" Style="{StaticResource FlyoutBatteryBarStyle}" Width="50" />
                             </StackPanel>
@@ -308,6 +308,38 @@
                         </StackPanel>
                     </Grid>
                 </Border>
+
+                <!-- Volume of the headphones' sound output -->
+                <StackPanel x:Name="VolumeSection" Margin="0,0,0,12" Visibility="Collapsed">
+                    <Grid Margin="2,0,2,8">
+                        <TextBlock Text="Volume" FontSize="12" Foreground="{DynamicResource FlyoutTextSecondaryBrush}" HorizontalAlignment="Left" />
+                        <TextBlock x:Name="VolumeLabel" FontSize="11" Foreground="{DynamicResource FlyoutTextMutedBrush}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Button x:Name="VolumeMuteBtn" Grid.Column="0" Style="{StaticResource FlyoutTileStyle}" Width="34" Height="34" Click="VolumeMute_Click">
+                            <TextBlock x:Name="VolumeMuteIcon" Text="&#xE767;" FontFamily="Segoe MDL2 Assets" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Button>
+
+                        <Slider x:Name="VolumeSlider"
+                                Grid.Column="2"
+                                Style="{StaticResource FlyoutBassSliderStyle}"
+                                AutomationProperties.Name="Volume"
+                                VerticalAlignment="Center"
+                                Minimum="0"
+                                Maximum="100"
+                                SmallChange="2"
+                                LargeChange="10"
+                                IsMoveToPointEnabled="True"
+                                PreviewMouseWheel="VolumeSlider_PreviewMouseWheel"
+                                ValueChanged="VolumeSlider_ValueChanged" />
+                    </Grid>
+                </StackPanel>
 
                 <!-- Noise Control Section -->
                 <StackPanel x:Name="AncSection" Margin="0,0,0,12">
@@ -408,8 +440,19 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
-                            <TextBlock Text="&#x2665;" FontSize="10.5" Foreground="#D71921" VerticalAlignment="Center" Margin="0,0,4,0" />
-                            <TextBlock x:Name="FlyoutCreditAuthorText" Text="MR-1124" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource FlyoutTextPrimaryBrush}" VerticalAlignment="Center" />
+                            <Button Click="ProjectPage_Click" ToolTip="Open the trelowney edition on GitHub" AutomationProperties.Name="Open the trelowney edition on GitHub" Cursor="Hand" VerticalAlignment="Center">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="Transparent">
+                                            <ContentPresenter />
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="FlyoutCreditAuthorText" Text="trelowney edition" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource FlyoutTextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text=" &#x2197;" FontSize="10.5" FontWeight="SemiBold" Foreground="#D71921" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                             <TextBlock x:Name="FlyoutVersionText" Text=" · v2.0.0" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource FlyoutTextMutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
 

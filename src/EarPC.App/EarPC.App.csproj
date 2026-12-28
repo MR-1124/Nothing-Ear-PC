@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
@@ -11,6 +11,7 @@
     <AssemblyName>NothingEarPC</AssemblyName>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Description>Native Windows desktop companion for Nothing &amp; CMF audio devices, developed by MR-1124</Description>
+    <AllowedReferenceRelatedFileExtensions>.pdb</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(PortableBuild)' == 'true'">
@@ -26,8 +27,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\..\ear-web\res\**\*">
-      <LogicalName>ear-web/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    <EarWebSourceFiles Include="..\..\ear-web\res\**\*" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)ear-web.zip">
+      <LogicalName>ear-web.zip</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="WebAssets\**\*">
       <LogicalName>desktop-ui/%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
@@ -47,6 +49,14 @@
   <Target Name="EnsureEarWebSource" BeforeTargets="CollectPackageReferences;BeforeResolveReferences" Condition="!Exists('..\..\ear-web\res\index.html')">
     <Message Importance="high" Text="Fetching upstream radiance-project/ear-web ($(EarWebCommit)) assets into ..\..\ear-web..." />
     <Exec Command="git init &quot;$(MSBuildThisFileDirectory)..\..\ear-web&quot; &amp;&amp; git -C &quot;$(MSBuildThisFileDirectory)..\..\ear-web&quot; remote add origin https://github.com/radiance-project/ear-web.git &amp;&amp; git -C &quot;$(MSBuildThisFileDirectory)..\..\ear-web&quot; fetch --depth 1 origin $(EarWebCommit) &amp;&amp; git -C &quot;$(MSBuildThisFileDirectory)..\..\ear-web&quot; checkout FETCH_HEAD" />
+  </Target>
+
+  <Target Name="PackEarWebAssets" BeforeTargets="PrepareResources" DependsOnTargets="EnsureEarWebSource" Inputs="@(EarWebSourceFiles);$(MSBuildProjectFile)" Outputs="$(IntermediateOutputPath)ear-web.zip">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <ZipDirectory SourceDirectory="$(MSBuildThisFileDirectory)..\..\ear-web\res" DestinationFile="$(IntermediateOutputPath)ear-web.zip" Overwrite="true" />
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)ear-web.zip" />
+    </ItemGroup>
   </Target>
 
 </Project>

@@ -5,25 +5,10 @@
         }
     }
 
-    function isElementShown(el) {
-        let cur = el;
-        while (cur && cur.nodeType === 1) {
-            const style = window.getComputedStyle(cur);
-            const opacity = parseFloat(style.opacity || "1");
-            if (style.display === "none" || style.visibility === "hidden" || opacity < 0.85) {
-                return false;
-            }
-            cur = cur.parentElement;
-        }
-        return true;
-    }
-
-    function readVisibleText(id) {
-        const el = document.getElementById(id);
-        if (!el || !isElementShown(el)) {
-            return "";
-        }
-        return (el.textContent || "").replace(/\s+/g, " ").trim();
+    // Whether the element is visible does not matter: the gesture view hides the battery, but its text stays valid.
+    // A missing earbud is written there as DISCONNECTED.
+    function readText(id) {
+        return (document.getElementById(id)?.textContent || "").replace(/\s+/g, " ").trim();
     }
 
     function isDeviceSessionReady() {
@@ -38,6 +23,30 @@
         return typeof SPPsocket !== "undefined" && SPPsocket !== null;
     }
 
+    // Asks again when the noise control reply got lost, and holds the state back for a moment meanwhile.
+    const ANC_RETRY_MS = 1500;
+    const ANC_MAX_RETRIES = 4;
+    let ancRetries = 0;
+    let ancAskedAt = 0;
+    function isAncReadingPending() {
+        if (typeof lastAncMode === "undefined" || lastAncMode || typeof sendANCread !== "function" ||
+            typeof ancSupported !== "function" || !ancSupported()) {
+            return false;
+        }
+        const now = Date.now();
+        if (ancAskedAt === 0) {
+            ancAskedAt = now;
+        } else if (now - ancAskedAt >= ANC_RETRY_MS) {
+            if (ancRetries >= ANC_MAX_RETRIES) {
+                return false;
+            }
+            ancRetries++;
+            ancAskedAt = now;
+            sendANCread();
+        }
+        return true;
+    }
+
     function parsePercent(text) {
         if (!text || /DISCONNECTED/i.test(text)) {
             return null;
@@ -48,6 +57,36 @@
         }
         const val = parseInt(m[1], 10);
         return Number.isFinite(val) ? Math.max(0, Math.min(100, val)) : null;
+    }
+
+    const t = (text, value) => ((window.__earStrings || {})[text] || text).replace("{0}", value ?? "");
+    // The same as CaseBatteryMemory.Age.
+    function age(seen) {
+        const minutes = Math.max(0, Math.floor((Date.now() - seen) / 60000));
+        return minutes < 1 ? t("just now") : minutes < 60 ? t("{0} min ago", minutes) : minutes < 1440 ? t("{0} h ago", Math.floor(minutes / 60))
+            : minutes < 2880 ? t("1 day ago") : t("{0} days ago", Math.floor(minutes / 1440));
+    }
+
+    // The earbuds report the case only while one of them is inside it. Meanwhile its last known level stays on the page.
+    let lastCase = null;
+    let lastCaseText = "";
+    function readCasePercent() {
+        const text = readText("battery-c");
+        return text && text === lastCaseText ? null : parsePercent(text);
+    }
+    function showLastCase() {
+        const el = document.getElementById("battery-c");
+        if (!el || !lastCase) {
+            return;
+        }
+        const shown = (el.textContent || "").trim();
+        if (shown !== "DISCONNECTED" && shown !== t("DISCONNECTED") && shown !== lastCaseText) {
+            return;
+        }
+        lastCaseText = `${lastCase.level}% · ${age(lastCase.seen)}`;
+        if (shown !== lastCaseText) {
+            el.textContent = lastCaseText;
+        }
     }
 
     function isButtonActiveWhite(btn) {
@@ -68,8 +107,9 @@
         const hasAdaptive = typeof ancHasAdaptiveStrength === "function" ? !!ancHasAdaptiveStrength() : true;
 
         let mode = "off";
-        if (typeof lastAncMode !== "undefined" && lastAncMode) {
-            mode = lastAncMode;
+        if (typeof lastAncMode !== "undefined") {
+            // Never present a value the headphones have not reported yet as "off".
+            mode = lastAncMode || "unknown";
         } else if (typeof ANC_type !== "undefined") {
             mode = ANC_type === 0 ? "on" : ANC_type === 2 ? "transparency" : "off";
         }
@@ -181,6 +221,29 @@
         };
     }
 
+    // Position of the "Advanced" (8-band) button, or null when the model has no such equalizer.
+    // Models with the flexible layout (supportMiddleEq) use a different band format.
+    function findAdvancedEqIndex(buttons) {
+        if (typeof currentAdvancedEQBands === "undefined" || typeof setAdvancedEQValue_BT !== "function" ||
+            (typeof supportsThirdDriverEQ === "function" && supportsThirdDriverEQ())) {
+            return null;
+        }
+        const idx = Array.from(buttons).findIndex((b) => (b.getAttribute("onclick") || "").includes("EQButtonPress(6)"));
+        return idx >= 0 ? idx : null;
+    }
+
+    // ear-web reads the stored bands only while Advanced is selected. Program profiles need them up
+    // front so the user's own curve can be put back after a profile replaced it.
+    let advancedBandsRequested = false;
+    function requestAdvancedBandsOnce() {
+        if (advancedBandsRequested || !isDeviceSessionReady() || typeof getAdvancedEQValue !== "function" ||
+            findAdvancedEqIndex(document.getElementsByClassName("eq-button")) === null) {
+            return;
+        }
+        advancedBandsRequested = true;
+        getAdvancedEQValue();
+    }
+
     function collectEqualizerState() {
         const buttons = document.getElementsByClassName("eq-button");
         const modes = [];
@@ -196,16 +259,21 @@
                 isActive: isButtonActiveWhite(btn)
             });
         }
+        const advancedIndex = findAdvancedEqIndex(buttons);
         return {
             supported: modes.length > 0,
-            modes
+            modes,
+            advancedIndex,
+            advancedBands: advancedIndex !== null && Array.isArray(currentAdvancedEQBands)
+                ? currentAdvancedEQBands.map((b) => ({ frequency: b.frequency, gain: b.gain, quality: b.quality }))
+                : null
         };
     }
 
     function collectFlyoutState() {
         const prodEl = document.getElementById("prod_name");
         const isDevicePage = !!prodEl;
-        const ready = isDeviceSessionReady();
+        const ready = isDeviceSessionReady() && !isAncReadingPending();
 
         if (!isDevicePage || !ready) {
             return {
@@ -239,10 +307,10 @@
             ? firmwareVersion
             : (fwEl ? (fwEl.textContent || "").trim() : "");
 
-        const stereoVal = parsePercent(readVisibleText("battery-s"));
-        const leftVal = parsePercent(readVisibleText("battery-l"));
-        const rightVal = parsePercent(readVisibleText("battery-r"));
-        const caseVal = parsePercent(readVisibleText("battery-c"));
+        const stereoVal = parsePercent(readText("battery-s"));
+        const leftVal = parsePercent(readText("battery-l"));
+        const rightVal = parsePercent(readText("battery-r"));
+        const caseVal = readCasePercent();
         const isStereo = stereoVal !== null && leftVal === null && rightVal === null;
 
         return {
@@ -294,16 +362,18 @@
     }
 
     function emitLiveStatus() {
+        showLastCase();
         const prodEl = document.getElementById("prod_name");
         const model = prodEl ? (prodEl.textContent || "").replace(/\s+/g, " ").trim() : "";
 
         let batterySummary = "";
         if (isDeviceSessionReady()) {
             maybeReportRecognizedDevice(model);
-            const stereo = parsePercent(readVisibleText("battery-s"));
-            const left = parsePercent(readVisibleText("battery-l"));
-            const right = parsePercent(readVisibleText("battery-r"));
-            const caseBat = parsePercent(readVisibleText("battery-c"));
+            requestAdvancedBandsOnce();
+            const stereo = parsePercent(readText("battery-s"));
+            const left = parsePercent(readText("battery-l"));
+            const right = parsePercent(readText("battery-r"));
+            const caseBat = readCasePercent();
 
             const batteryParts = [];
             if (stereo !== null) {
@@ -339,6 +409,30 @@
         }
     }
 
+    // Reports personal sound profile readings and user changes to the host, which guards the setting.
+    // Installed on the first host request, when the ear-web scripts are loaded.
+    let personalSoundHooked = false;
+    let settingPersonalSoundFromHost = false;
+    function hookPersonalSound() {
+        if (personalSoundHooked || typeof setPersonalSoundProfile_BT !== "function" ||
+            typeof setPersonalSoundProfileCheckbox !== "function") {
+            return;
+        }
+        personalSoundHooked = true;
+        const showValue = window.setPersonalSoundProfileCheckbox;
+        window.setPersonalSoundProfileCheckbox = function (enabled) {
+            showValue(enabled);
+            postToHost({ type: "personalSound", source: "device", enabled: !!enabled });
+        };
+        const setValue = window.setPersonalSoundProfile_BT;
+        window.setPersonalSoundProfile_BT = function (enabled) {
+            setValue(enabled);
+            if (!settingPersonalSoundFromHost) {
+                postToHost({ type: "personalSound", source: "user", enabled: !!enabled });
+            }
+        };
+    }
+
     function executeFlyoutCommand(cmd) {
         if (!cmd || !cmd.action) {
             return;
@@ -369,6 +463,74 @@
                         }
                     }
                     break;
+
+                // Absolute (non-toggling) variants used by program profiles and shortcuts.
+                case "setAnc":
+                    if (typeof setANC === "function") {
+                        const strengthCode = typeof modelBase !== "undefined" && modelBase === "B181"
+                            ? ({ low: 3, high: 4 }[cmd.value])
+                            : ({ high: 3, mid: 4, low: 5, adaptive: 6 }[cmd.value]);
+                        if (strengthCode !== undefined) {
+                            if (typeof lastAncMode !== "undefined") lastAncMode = "on";
+                            if (typeof lastAncStrength !== "undefined") {
+                                lastAncStrength = ({ high: 1, mid: 2, low: 3, adaptive: 4 }[cmd.value]);
+                            }
+                            if (typeof setAncToNC === "function") setAncToNC();
+                            setANC(strengthCode);
+                        } else if (cmd.value === "off" || cmd.value === "transparency") {
+                            if (typeof lastAncMode !== "undefined") lastAncMode = cmd.value;
+                            setANC(cmd.value === "transparency" ? 1 : 2);
+                        }
+                    }
+                    break;
+
+                case "setBass":
+                    if (typeof setBassEnhance === "function" && typeof cmd.level === "number") {
+                        if (cmd.level > 0) {
+                            setBassLevel(cmd.level);
+                            setBassEnhance(1, 1);
+                        } else {
+                            setBassEnhance(0, 1);
+                        }
+                    }
+                    break;
+
+                case "readPersonalSound":
+                    hookPersonalSound();
+                    if (personalSoundHooked && personalSoundProfileBackend()) {
+                        getPersonalSoundProfile();
+                    }
+                    break;
+
+                case "setPersonalSound":
+                    hookPersonalSound();
+                    if (personalSoundHooked && personalSoundProfileBackend()) {
+                        settingPersonalSoundFromHost = true;
+                        try {
+                            setPersonalSoundProfile_BT(!!cmd.enabled);
+                        } finally {
+                            settingPersonalSoundFromHost = false;
+                        }
+                        getPersonalSoundProfile();
+                    }
+                    break;
+
+                case "setLowLatency": {
+                    const el = document.getElementById("low_latency");
+                    if (el && el.checked !== !!cmd.enabled) el.click();
+                    break;
+                }
+
+                case "applyEq": {
+                    const buttons = document.getElementsByClassName("eq-button");
+                    if (Array.isArray(cmd.bands) && findAdvancedEqIndex(buttons) !== null) {
+                        setAdvancedEQValue_BT(cmd.bands);
+                    }
+                    if (typeof cmd.preset === "number" && buttons[cmd.preset]) {
+                        buttons[cmd.preset].click();
+                    }
+                    break;
+                }
 
                 case "toggleBassEnhance":
                     if (typeof setBassEnhance === "function") {
@@ -442,6 +604,7 @@
                     break;
                 }
 
+                case "setEqMode": // name sent by the --eq command line option
                 case "selectEqMode": {
                     const buttons = document.getElementsByClassName("eq-button");
                     const idx = typeof cmd.index === "number" ? cmd.index : -1;
@@ -980,7 +1143,7 @@
             const credit = document.createElement("div");
             credit.id = "mr1124_credit_line";
             const ver = window.__earAppVersion ? ` · v${window.__earAppVersion}` : "";
-            credit.innerHTML = `Developed with <span class="credit-heart">&#9829;</span> by <strong>MR-1124</strong>${ver}`;
+            credit.innerHTML = `<strong>trelowney edition</strong> · <span>based on the app by MR-1124</span>${ver}`;
             sub.appendChild(credit);
         }
     }
@@ -1000,6 +1163,10 @@
             return collectFlyoutState();
         },
         executeFlyoutCommand,
+        setLastCase(level, seen) {
+            lastCase = level == null || seen == null ? null : { level, seen };
+            showLastCase();
+        },
         applyTheme
     };
 
@@ -1074,6 +1241,11 @@
     }
 
     function attachDeviceObservers() {
+        // The page starts with an example level, which must not be taken for a report.
+        const caseText = document.getElementById("battery-c");
+        if (caseText) {
+            caseText.textContent = "DISCONNECTED";
+        }
         installGlobalErrorDiagnostics();
         if (window.__earInitialTheme) {
             applyTheme(window.__earInitialTheme);
@@ -1117,8 +1289,11 @@
         }
 
         // Catch pure JS-variable updates (like ANC/Bass/Spatial/DualConnect) promptly
+        // The tray panel and program profiles need them while the window is hidden too, only less often.
+        let lastTick = 0;
         setInterval(() => {
-            if (!document.hidden) {
+            if (!document.hidden || Date.now() - lastTick >= 1500) {
+                lastTick = Date.now();
                 emitLiveStatus();
             }
         }, 400);

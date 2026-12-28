@@ -3,11 +3,11 @@
 %global __strip /bin/true
 
 Name:           nothing-ear-pc
-Version:        %{?_version:%{_version}}%{!?_version:2.0.0}
+Version:        %{?_version:%{_version}}%{!?_version:2.4.0}
 Release:        1%{?dist}
 Summary:        Native desktop companion for Nothing and CMF audio devices
 License:        AGPL-3.0-only
-URL:            https://github.com/MR-1124/Nothing-Ear-PC
+URL:            https://github.com/trelowney/Nothing-Ear-PC
 
 %if 0%{?suse_version}
 Requires:       libgtk-3-0
@@ -22,6 +22,8 @@ Requires:       bluez
 Requires:       xdg-utils
 Requires:       libicu
 %endif
+
+Recommends:     pulseaudio-utils
 
 %description
 Desktop companion for Nothing and CMF earbuds and headphones on Linux.
@@ -39,7 +41,7 @@ mkdir -p %{buildroot}/usr/share/icons/hicolor/512x512/apps
 
 cp -a %{_sourcedir}/payload/* %{buildroot}/opt/nothing-ear-pc/
 chmod 0755 %{buildroot}/opt/nothing-ear-pc/NothingEarPC
-ln -s /opt/nothing-ear-pc/NothingEarPC %{buildroot}/usr/bin/nothing-ear-pc
+ln -s ../../opt/nothing-ear-pc/NothingEarPC %{buildroot}/usr/bin/nothing-ear-pc
 install -m 0644 %{_sourcedir}/nothing-ear-pc.desktop %{buildroot}/usr/share/applications/nothing-ear-pc.desktop
 install -m 0644 %{_sourcedir}/io.github.mr1124.nothing_ear_pc.metainfo.xml %{buildroot}/usr/share/metainfo/io.github.mr1124.nothing_ear_pc.metainfo.xml
 install -m 0644 %{_sourcedir}/nothing-ear-pc.png %{buildroot}/usr/share/icons/hicolor/512x512/apps/nothing-ear-pc.png

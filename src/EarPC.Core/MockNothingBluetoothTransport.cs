@@ -102,6 +102,22 @@ public sealed class MockNothingBluetoothTransport : IBluetoothSerialTransport
         return frame;
     }
 
+    // [profile][band count][total gain] then per band [type][gain][frequency][quality], floats little-endian.
+    private static byte[] BuildFlatAdvancedEq()
+    {
+        var bands = EqProfileFormat.FlatBands();
+        var payload = new List<byte> { 0, (byte)bands.Count };
+        payload.AddRange(BitConverter.GetBytes(0f));
+        foreach (EqBand b in bands)
+        {
+            payload.Add(1);
+            payload.AddRange(BitConverter.GetBytes((float)b.Gain));
+            payload.AddRange(BitConverter.GetBytes((float)b.Frequency));
+            payload.AddRange(BitConverter.GetBytes((float)b.Quality));
+        }
+        return payload.ToArray();
+    }
+
     private sealed class MockFastPairPort : IBluetoothSerialPort
     {
         private readonly byte[] _idBytes;
@@ -198,6 +214,8 @@ public sealed class MockNothingBluetoothTransport : IBluetoothSerialTransport
             }
         }
 
+        private byte _personalSound = 1;
+
         public Task WriteAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
         {
             ReadOnlySpan<byte> span = data.Span;
@@ -215,6 +233,10 @@ public sealed class MockNothingBluetoothTransport : IBluetoothSerialTransport
             // Emit corresponding Nothing protocol reply or Set ACK
             if ((cmd & 0xFF00) == 0xF000)
             {
+                if (cmd == 0xF015 && payload.Length > 0)
+                {
+                    _personalSound = payload[0];
+                }
                 ushort ackCmd = (ushort)(cmd & 0x7FFF);
                 _rxChannel.Writer.TryWrite(BuildNothingFrame(ackCmd, [], opId));
             }
@@ -222,6 +244,7 @@ public sealed class MockNothingBluetoothTransport : IBluetoothSerialTransport
             {
                 byte[]? reply = cmd switch
                 {
+                    0xC007 when Environment.GetEnvironmentVariable("EARPC_MOCK_WITHOUT_CASE") == "1" => BuildNothingFrame(0x4007, [0x02, 0x02, 85, 0x03, 90], opId),
                     0xC007 => BuildNothingFrame(0x4007, [0x03, 0x02, 85, 0x03, 90, 0x04, 75], opId), // Battery L:85 R:90 C:75
                     0xC042 => BuildNothingFrame(0x4042, Encoding.ASCII.GetBytes(_firmwareVersion), opId),
                     0xC01E => BuildNothingFrame(0x401E, [0x01, 0x01, 0x00], opId), // ANC On High
@@ -229,6 +252,8 @@ public sealed class MockNothingBluetoothTransport : IBluetoothSerialTransport
                     0xC00E => BuildNothingFrame(0x400E, [0x01], opId), // In-ear enabled
                     0xC041 => BuildNothingFrame(0x4041, [0x02], opId), // Low latency off
                     0xC04C => BuildNothingFrame(0x404C, [0x00], opId), // Advanced EQ off
+                    0xC04D => BuildNothingFrame(0x404D, BuildFlatAdvancedEq(), opId),
+                    0xC022 => BuildNothingFrame(0x4022, [_personalSound], opId),
                     0xC04E => BuildNothingFrame(0x404E, [0x01, 0x04], opId), // Enhanced bass level 2
                     _ => null
                 };

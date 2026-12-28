@@ -3,12 +3,17 @@ using System.Globalization;
 namespace EarPC.Bluetooth;
 
 /// <summary>
-/// Lightweight key-based localization catalog with automatic OS UI language detection
-/// and English fallback for notifications, tray menus, and update status copy.
+/// Lightweight key-based localization catalog, English unless another language is chosen,
+/// with English fallback for notifications, tray menus, and update status copy.
 /// </summary>
 public static class LocalizationService
 {
-    public static readonly string[] SupportedLanguages = ["auto", "en", "es", "fr", "de"];
+    public static readonly string[] SupportedLanguages = ["en", "cs", "es", "fr", "de"];
+
+    public static readonly IReadOnlyDictionary<string, string> LanguageNames = new Dictionary<string, string>
+    {
+        ["en"] = "English", ["cs"] = "Čeština", ["es"] = "Español", ["fr"] = "Français", ["de"] = "Deutsch"
+    };
 
     private static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Catalog =
         new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.OrdinalIgnoreCase)
@@ -26,6 +31,20 @@ public static class LocalizationService
                 ["tray_show_app"] = "Show Nothing Ear (PC)",
                 ["tray_bluetooth_settings"] = "Bluetooth Settings",
                 ["tray_quit"] = "Quit Nothing Ear (PC)"
+            },
+            ["cs"] = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["low_battery_title"] = "Slabá baterie: {0}",
+                ["low_battery_body"] = "{0}: zbývá {1} %.",
+                ["update_checking"] = "Hledám aktualizace…",
+                ["update_available"] = "Je k dispozici aktualizace: v{0}",
+                ["update_up_to_date"] = "Aktuální verze (v{0})",
+                ["update_failed"] = "Kontrola aktualizací selhala: {0}",
+                ["tray_disconnected"] = "Odpojeno",
+                ["tray_open_panel"] = "Otevřít panel",
+                ["tray_show_app"] = "Zobrazit Nothing Ear (PC)",
+                ["tray_bluetooth_settings"] = "Nastavení Bluetooth",
+                ["tray_quit"] = "Ukončit Nothing Ear (PC)"
             },
             ["es"] = new Dictionary<string, string>(StringComparer.Ordinal)
             {
@@ -74,14 +93,13 @@ public static class LocalizationService
     public static string ResolveLanguage(string? setting)
     {
         if (!string.IsNullOrWhiteSpace(setting) &&
-            !string.Equals(setting, "auto", StringComparison.OrdinalIgnoreCase) &&
             Catalog.ContainsKey(setting.Trim()))
         {
             return setting.Trim().ToLowerInvariant();
         }
 
-        var uiLang = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        return Catalog.ContainsKey(uiLang) ? uiLang.ToLowerInvariant() : "en";
+        // English regardless of the Windows language, also for the "auto" value saved by older versions.
+        return "en";
     }
 
     public static string Get(string key, string? languageSetting = null, params object[] args)

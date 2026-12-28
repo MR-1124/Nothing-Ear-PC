@@ -9,15 +9,18 @@ public sealed record UpdateCheckResult(
     string CurrentVersion,
     string? LatestVersion,
     string? ReleaseUrl,
-    string? Error = null);
+    string? Error = null,
+    string? DownloadUrl = null,
+    string? Sha256 = null);
 
 /// <summary>
 /// Cross-platform GitHub Releases update checker comparing semantic versions.
 /// </summary>
 public static class UpdateChecker
 {
-    public const string LatestReleaseApiUrl = "https://api.github.com/repos/MR-1124/Nothing-Ear-PC/releases/latest";
-    public const string ReleasesPageUrl = "https://github.com/MR-1124/Nothing-Ear-PC/releases/latest";
+    public const string LatestReleaseApiUrl = "https://api.github.com/repos/trelowney/Nothing-Ear-PC/releases/latest";
+    public const string RepositoryUrl = "https://github.com/trelowney/Nothing-Ear-PC";
+    public const string ReleasesPageUrl = "https://github.com/trelowney/Nothing-Ear-PC/releases/latest";
 
     private static readonly HttpClient DefaultClient = CreateClient();
 
@@ -27,6 +30,28 @@ public static class UpdateChecker
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         client.DefaultRequestHeaders.UserAgent.ParseAdd("NothingEarPC-UpdateChecker/2.0");
         return client;
+    }
+
+    private const string DownloadUrlPrefix = "https://github.com/trelowney/Nothing-Ear-PC/releases/download/";
+
+    /// <summary>Finds a file of a release together with the checksum GitHub calculated for it.</summary>
+    private static (string? Url, string? Sha256) FindAsset(JsonElement release, string assetName)
+    {
+        if (release.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var asset in assets.EnumerateArray())
+            {
+                if (asset.TryGetProperty("name", out var name) && name.GetString() == assetName &&
+                    asset.TryGetProperty("browser_download_url", out var urlEl) && urlEl.GetString() is { } url &&
+                    url.StartsWith(DownloadUrlPrefix, StringComparison.OrdinalIgnoreCase) &&
+                    asset.TryGetProperty("digest", out var digestEl) && digestEl.GetString() is { } digest &&
+                    digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (url, digest["sha256:".Length..]);
+                }
+            }
+        }
+        return (null, null);
     }
 
     public static bool TryParseVersion(string? raw, out Version? version)
@@ -71,7 +96,8 @@ public static class UpdateChecker
     public static async Task<UpdateCheckResult> CheckForUpdateAsync(
         string currentVersion,
         HttpClient? httpClient = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool portable = true)
     {
         if (!TryParseVersion(currentVersion, out var current) || current is null)
         {
@@ -82,6 +108,12 @@ public static class UpdateChecker
         {
             var client = httpClient ?? DefaultClient;
             using var response = await client.GetAsync(LatestReleaseApiUrl, cancellationToken).ConfigureAwait(false);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                // The repository has no published release yet, so there is nothing newer.
+                return new UpdateCheckResult(true, false, currentVersion, null, ReleasesPageUrl);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 return new UpdateCheckResult(
@@ -104,13 +136,16 @@ public static class UpdateChecker
                 return new UpdateCheckResult(false, false, currentVersion, tagName, htmlUrl, "Could not parse release tag.");
             }
 
+            var (downloadUrl, sha256) = FindAsset(root, AppUpdater.AssetFor(portable));
             var displayLatest = $"{latest.Major}.{latest.Minor}.{latest.Build}";
             return new UpdateCheckResult(
                 true,
                 latest > current,
                 currentVersion,
                 displayLatest,
-                string.IsNullOrWhiteSpace(htmlUrl) ? ReleasesPageUrl : htmlUrl);
+                string.IsNullOrWhiteSpace(htmlUrl) ? ReleasesPageUrl : htmlUrl,
+                DownloadUrl: downloadUrl,
+                Sha256: sha256);
         }
         catch (Exception ex)
         {

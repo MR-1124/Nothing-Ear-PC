@@ -12,9 +12,9 @@ public sealed class SerialBridgeHostTests
     [Fact]
     public void FormatBluetoothAddress_ProducesStandardColonHex()
     {
-        string formatted = WinRtRfcommTransport.FormatBluetoothAddress(0xAABBCC112233UL);
+        string formatted = Win32RfcommTransport.FormatBluetoothAddress(0xAABBCC112233UL);
         Assert.Equal("AA:BB:CC:11:22:33", formatted);
-        Assert.True(WinRtRfcommTransport.TryParseBluetoothAddress(formatted, out ulong parsed));
+        Assert.True(Win32RfcommTransport.TryParseBluetoothAddress(formatted, out ulong parsed));
         Assert.Equal(0xAABBCC112233UL, parsed);
     }
 
