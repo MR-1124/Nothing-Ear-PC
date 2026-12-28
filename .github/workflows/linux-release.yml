@@ -43,6 +43,11 @@ jobs:
             git -C ear-web checkout FETCH_HEAD
           fi
 
+      - name: Optimize ear-web WebP assets
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil
+          python3 scripts/optimize-ear-web.py ear-web
+
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
@@ -124,6 +129,11 @@ jobs:
             git -C ear-web fetch --depth 1 origin "${EAR_WEB_COMMIT}"
             git -C ear-web checkout FETCH_HEAD
           fi
+
+      - name: Optimize ear-web WebP assets
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends python3-pil
+          python3 scripts/optimize-ear-web.py ear-web
 
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v6

@@ -42,6 +42,11 @@ jobs:
           git -C ear-web fetch --depth 1 origin "${EAR_WEB_COMMIT}"
           git -C ear-web checkout FETCH_HEAD
 
+      - name: Optimize ear-web WebP assets
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 scripts/optimize-ear-web.py ear-web
+
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:

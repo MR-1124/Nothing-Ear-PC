@@ -34,6 +34,20 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Failed to checkout radiance-project/ear-web at $EarWebCommit" }
     }
 
+    $OptimizeScript = Join-Path $PSScriptRoot "optimize-ear-web.py"
+    $PythonCmd = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $PythonCmd) { $PythonCmd = Get-Command python3 -ErrorAction SilentlyContinue }
+    if ($PythonCmd -and (Test-Path $OptimizeScript)) {
+        Write-Host "==> Optimizing ear-web WebP assets..." -ForegroundColor Cyan
+        & $PythonCmd.Source $OptimizeScript $EarWebDir
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "==> Warning: optimize-ear-web.py exited with $LASTEXITCODE; continuing with unoptimized assets." -ForegroundColor Yellow
+        }
+    }
+    elseif (Test-Path $OptimizeScript) {
+        Write-Host "==> Python not found in PATH; skipping ear-web WebP optimization." -ForegroundColor Yellow
+    }
+
     if (-not $SkipTests) {
         Write-Host "==> Running unit test suite (Release)..." -ForegroundColor Cyan
         dotnet test "src\EarPC.slnx" -c Release --nologo
@@ -44,17 +58,19 @@ try {
     New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 
     $PortableExeOut = Join-Path $DistDir "NothingEarPC-Portable-win-x64.exe"
-    $RunningLock = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $PortableExeOut }
+    $SlimExeOut = Join-Path $DistDir "NothingEarPC-Portable-Slim-win-x64.exe"
+    $RunningLock = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $PortableExeOut -or $_.Path -eq $SlimExeOut }
     if ($RunningLock) {
         throw "Cannot overwrite '$PortableExeOut' while it is running (PID $($RunningLock.Id)). Quit it from the System Tray and re-run."
     }
 
     $PortableStage = Join-Path $DistDir "portable-stage"
+    $SlimStage = Join-Path $DistDir "slim-stage"
     $PortableZipStage = Join-Path $DistDir "portable-zip"
     $InstallerPayload = Join-Path $DistDir "installer-payload"
     $InstallerOut = Join-Path $DistDir "installer-out"
 
-    foreach ($dir in @($PortableStage, $PortableZipStage, $InstallerPayload, $InstallerOut)) {
+    foreach ($dir in @($PortableStage, $SlimStage, $PortableZipStage, $InstallerPayload, $InstallerOut)) {
         if (Test-Path $dir) {
             Remove-Item -Recurse -Force $dir
         }
@@ -75,6 +91,21 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Portable publish failed with exit code $LASTEXITCODE" }
 
     Copy-Item (Join-Path $PortableStage "NothingEarPC.exe") $PortableExeOut -Force
+
+    Write-Host "==> Publishing Portable Slim (framework-dependent) executable (v$AppVersion)..." -ForegroundColor Cyan
+    dotnet publish "src\EarPC.App\EarPC.App.csproj" `
+        -c Release `
+        -r win-x64 `
+        --no-self-contained `
+        -p:PortableBuild=true `
+        -p:PublishSingleFile=true `
+        -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:DebugType=none `
+        -p:DebugSymbols=false `
+        -o $SlimStage
+    if ($LASTEXITCODE -ne 0) { throw "Portable Slim publish failed with exit code $LASTEXITCODE" }
+
+    Copy-Item (Join-Path $SlimStage "NothingEarPC.exe") $SlimExeOut -Force
 
     New-Item -ItemType Directory -Force -Path $PortableZipStage | Out-Null
     Copy-Item $PortableExeOut (Join-Path $PortableZipStage "NothingEarPC.exe") -Force
@@ -123,7 +154,7 @@ Requires Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and modern 
         if ($signtool) {
             $tsUrl = if ([string]::IsNullOrWhiteSpace($env:EARPC_TIMESTAMP_URL)) { "http://timestamp.digicert.com" } else { $env:EARPC_TIMESTAMP_URL }
             Write-Host "==> Signing Windows deliverables with Authenticode..." -ForegroundColor Cyan
-            foreach ($target in @($PortableExeOut, $FinalMsiOut)) {
+            foreach ($target in @($PortableExeOut, $SlimExeOut, $FinalMsiOut)) {
                 $signArgs = @("sign", "/fd", "SHA256", "/f", $env:EARPC_CERT_PFX, "/tr", $tsUrl, "/td", "SHA256")
                 if (-not [string]::IsNullOrEmpty($env:EARPC_CERT_PASSWORD)) {
                     $signArgs += @("/p", $env:EARPC_CERT_PASSWORD)
@@ -139,11 +170,12 @@ Requires Microsoft Edge WebView2 Runtime (preinstalled on Windows 11 and modern 
     }
 
     # Clean intermediate staging directories so dist/ contains clean release deliverables
-    Remove-Item -Recurse -Force $PortableStage, $PortableZipStage, $InstallerPayload, $InstallerOut
+    Remove-Item -Recurse -Force $PortableStage, $SlimStage, $PortableZipStage, $InstallerPayload, $InstallerOut
 
     Write-Host "==> Writing SHA256SUMS.txt (LF)..." -ForegroundColor Cyan
     $ReleaseNames = @(
         "NothingEarPC-Portable-win-x64.exe",
+        "NothingEarPC-Portable-Slim-win-x64.exe",
         "NothingEarPC-Portable-win-x64.zip",
         "NothingEarPC-Setup-win-x64.msi"
     )

@@ -32,6 +32,12 @@ jobs:
             git -C ear-web checkout FETCH_HEAD
           }
 
+      - name: Optimize ear-web WebP assets
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pillow
+          python scripts/optimize-ear-web.py ear-web
+
       - name: Setup .NET 10 SDK
         uses: actions/setup-dotnet@v6
         with:
