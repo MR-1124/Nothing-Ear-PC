@@ -66,9 +66,34 @@ public sealed class Win32RfcommTransportTests
     }
 
     [Fact]
+    public async Task IsDeviceConnectedAsync_InvalidAddress_ReturnsFalse()
+    {
+        var transport = new Win32RfcommTransport();
+        Assert.False(await transport.IsDeviceConnectedAsync("not-a-mac"));
+    }
+
+    [Fact]
+    public async Task Port_PreCancelledTokens_ThrowOperationCanceledException()
+    {
+        var descriptor = new BluetoothPortDescriptor(
+            PortId: "AA:BB:CC:11:22:33_aeac4a03dff5498f843a34487cf133eb",
+            DeviceId: "AA:BB:CC:11:22:33_aeac4a03dff5498f843a34487cf133eb",
+            DeviceName: "Test",
+            BluetoothAddress: "AA:BB:CC:11:22:33",
+            ServiceClassId: new Guid("aeac4a03-dff5-498f-843a-34487cf133eb"),
+            IsConnected: false);
+        await using var port = new Win32RfcommPort(descriptor);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => port.ReadAsync(new byte[16], cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => port.WriteAsync(new byte[] { 1, 2, 3 }, cts.Token));
+    }
+
+    [Fact]
     public async Task VirtualAssetRouter_ConcurrentReadsFromZipArchive_Succeed()
     {
-        var router = new VirtualAssetRouter();
+        using var router = new VirtualAssetRouter();
         string[] paths =
         [
             "/js/ear_config_file.json",
@@ -89,5 +114,15 @@ public sealed class Win32RfcommTransportTests
         })).ToArray();
 
         await Task.WhenAll(tasks);
+    }
+
+    [Fact]
+    public void VirtualAssetRouter_Dispose_ClosesArchive()
+    {
+        var router = new VirtualAssetRouter();
+        Assert.True(router.TryResolve("https://ear.local/js/ear_config_file.json", out VirtualAssetResponse res));
+        Assert.Equal(200, res.StatusCode);
+        router.Dispose();
+        Assert.Throws<ObjectDisposedException>(() => router.TryResolve("https://ear.local/js/ear_config_file.json", out _));
     }
 }

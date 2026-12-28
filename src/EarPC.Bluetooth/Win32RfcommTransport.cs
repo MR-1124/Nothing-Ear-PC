@@ -539,9 +539,16 @@ internal sealed class Win32RfcommPort : IBluetoothSerialPort
                 soError = Win32RfcommTransport.NativeMethods.WSAGetLastError();
             }
 
-            if (soError != 0 || exceptFds.fd_count > 0)
+            if (soError != 0)
             {
                 throw new IOException(Win32RfcommTransport.FormatConnectError(Descriptor.DeviceName, soError));
+            }
+
+            if (exceptFds.fd_count > 0)
+            {
+                throw new IOException(
+                    $"Could not connect to {Descriptor.DeviceName} over Bluetooth RFCOMM (socket reported an exception). " +
+                    "Make sure the earbuds are out of the case, connected to this PC, and not held by another app.");
             }
 
             return;
@@ -550,6 +557,8 @@ internal sealed class Win32RfcommPort : IBluetoothSerialPort
 
     public async Task<int> ReadAsync(byte[] buffer, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         IntPtr sock = GetSocket();
         if (!IsOpen || sock == Win32RfcommTransport.NativeMethods.InvalidSocket)
         {
@@ -610,6 +619,7 @@ internal sealed class Win32RfcommPort : IBluetoothSerialPort
                     int sent = Win32RfcommTransport.NativeMethods.send(sock, chunk, chunk.Length, 0);
                     if (sent == Win32RfcommTransport.NativeMethods.SocketError)
                     {
+                        cancellationToken.ThrowIfCancellationRequested();
                         int wsaError = Win32RfcommTransport.NativeMethods.WSAGetLastError();
                         throw new IOException($"Bluetooth RFCOMM write failed (WSA {wsaError}).");
                     }

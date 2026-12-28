@@ -15,7 +15,7 @@ public sealed record VirtualAssetResponse(
 /// <summary>
 /// Serves embedded ear-web assets and desktop UI overrides under https://ear.local/.
 /// </summary>
-public sealed class VirtualAssetRouter
+public sealed class VirtualAssetRouter : IDisposable
 {
     private const string EarWebPrefix = "ear-web/";
     private const string EarWebArchiveName = "ear-web.zip";
@@ -53,11 +53,26 @@ public sealed class VirtualAssetRouter
     private readonly HashSet<string> _indexedPaths;
     private readonly object _zipLock = new();
     private readonly ZipArchive? _archive;
+    private bool _disposed;
 
     public VirtualAssetRouter(Assembly? resourceAssembly = null)
     {
         _assembly = resourceAssembly ?? typeof(VirtualAssetRouter).Assembly;
         (_resourceMap, _archive, _archiveMap, _indexedPaths) = BuildResourceIndex(_assembly);
+    }
+
+    public void Dispose()
+    {
+        lock (_zipLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _archive?.Dispose();
+        }
     }
 
     public IReadOnlyCollection<string> IndexedPaths => _indexedPaths;
@@ -204,6 +219,11 @@ public sealed class VirtualAssetRouter
         {
             lock (_zipLock)
             {
+                if (_disposed)
+                {
+                    throw new ObjectDisposedException(nameof(VirtualAssetRouter));
+                }
+
                 using Stream entryStream = entry.Open();
                 using var ms = new MemoryStream(entry.Length > 0 && entry.Length < int.MaxValue ? (int)entry.Length : 0);
                 entryStream.CopyTo(ms);
