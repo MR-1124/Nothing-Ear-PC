@@ -354,7 +354,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            transport = new WinRtRfcommTransport();
+            transport = new Win32RfcommTransport();
         }
 
         IDevicePicker picker = _mockBtTestMode
